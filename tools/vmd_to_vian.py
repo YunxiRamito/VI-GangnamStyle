@@ -359,9 +359,11 @@ def solve_leg_ik_mmd(
     shin_dir = v_norm(v_sub(v_add(hip_pos, v_mul(dir_ht, d)), knee_pos))
 
     q_thigh = q_from_to((0.0, -1.0, 0.0), thigh_dir)
-    # Twist thigh around thigh_dir so local knee bends along pole
+    # Twist thigh around thigh_dir so local +X aligns with the sagittal knee-hinge axis
+    # cross(dir_ht, pole) — stays smooth and singularity-free even when leg is fully straight
+    # during 180-degree pelvis spins.
     knee_axis_rest = q_rot(q_thigh, (1.0, 0.0, 0.0))
-    desired_axis = v_norm(v_cross(shin_dir, thigh_dir))
+    desired_axis = v_norm(v_cross(dir_ht, pole))
     if v_len(desired_axis) > 1e-4:
         p0 = v_norm(v_sub(knee_axis_rest, v_mul(thigh_dir, v_dot(knee_axis_rest, thigh_dir))))
         p1 = v_norm(v_sub(desired_axis, v_mul(thigh_dir, v_dot(desired_axis, thigh_dir))))
@@ -511,10 +513,16 @@ def convert_vmd_to_vian(
         raise ValueError(f"Invalid frame range [{start_frame}, {last_frame}] (max={max_frame})")
     num_frames = last_frame - start_frame + 1
 
-    # Auto-detect whether legs have baked FK or require 2-bone Foot IK solver
-    l_fk_deg = max(sampler.max_angle_deg("左足"), sampler.max_angle_deg("左ひざ"))
-    r_fk_deg = max(sampler.max_angle_deg("右足"), sampler.max_angle_deg("右ひざ"))
-    use_leg_ik = force_leg_ik or (l_fk_deg < 2.0 and r_fk_deg < 2.0)
+    # Auto-detect whether legs have baked knee FK or require 2-bone Foot IK solver
+    # (many IK-driven MMD dances still keyframe small FK thigh pole hints on 左足/右足 while
+    # keeping 左ひざ/右ひざ at 0 deg and driving legs via 左足ＩＫ/右足ＩＫ).
+    l_knee_fk = sampler.max_angle_deg("左ひざ")
+    r_knee_fk = sampler.max_angle_deg("右ひざ")
+    ik_disp = max(
+        max((v_len(k.pos) for k in tracks.get(n, [])), default=0.0)
+        for n in ("左足ＩＫ", "右足ＩＫ")
+    )
+    use_leg_ik = force_leg_ik or (l_knee_fk < 2.0 and r_knee_fk < 2.0 and ik_disp > 0.1)
 
     specs, idx = build_vian_v4_entries(arm_apose_deg=arm_apose_deg)
     nb = len(specs)
@@ -560,14 +568,19 @@ def convert_vmd_to_vian(
         off_s = mmd_pos_to_s(p_center_mmd, scale_m)
 
         # Lower body (Pelvis) and Upper body (Spine chain: 上半身 -> optional 上半身1 -> 上半身2)
+        # In MMD, 下半身 and 上半身 are siblings under グルーブ. When a VMD turns the dancer 180°
+        # by rotating both 下半身 and 上半身 together (leaving センター/グルーブ at 0°), interpolating
+        # from q_root to q_upper would wring Spine0..3 by 180°! Computing the relative twist
+        # between Pelvis (q_root * lower_q) and UpperBody (q_root * upper_q * upper1_q) keeps the
+        # spine completely twist-free during spins while preserving exact MMD world torso orientation.
         q_pelvis = q_norm(q_mul(q_root, lower_q))
-        q_spine_root = q_root
+        q_spine_root = q_pelvis
         q_upper_comb = q_norm(q_mul(upper_q, upper1_q))
-        # Split upper_q smoothly across lower spine, then upper2_q on upper chest
-        q_spine0 = q_norm(q_mul(q_root, q_slerp(ident, q_upper_comb, 0.25)))
-        q_spine1 = q_norm(q_mul(q_root, q_slerp(ident, q_upper_comb, 0.50)))
-        q_spine2 = q_norm(q_mul(q_root, q_slerp(ident, q_upper_comb, 0.75)))
-        q_spine3 = q_norm(q_mul(q_root, q_upper_comb))
+        q_rel_upper = q_norm(q_mul(q_conj(lower_q), q_upper_comb))
+        q_spine0 = q_norm(q_mul(q_pelvis, q_slerp(ident, q_rel_upper, 0.25)))
+        q_spine1 = q_norm(q_mul(q_pelvis, q_slerp(ident, q_rel_upper, 0.50)))
+        q_spine2 = q_norm(q_mul(q_pelvis, q_slerp(ident, q_rel_upper, 0.75)))
+        q_spine3 = q_norm(q_mul(q_pelvis, q_rel_upper))
         q_spine4 = q_norm(q_mul(q_spine3, q_slerp(ident, upper2_q, 0.5)))
         q_spine5 = q_norm(q_mul(q_spine3, upper2_q))
         q_neck0 = q_norm(q_mul(q_spine5, q_slerp(ident, neck_q, 0.5)))
@@ -588,16 +601,21 @@ def convert_vmd_to_vian(
             "SKEL_Head": q_head,
         }
 
-        # Arms (Clavicle -> UpperArm -> ArmTwist -> Forearm -> HandTwist -> Hand)
+        # Arms (ShoulderP -> Clavicle -> ShoulderC[-ShoulderP] -> UpperArm -> ArmTwist -> Forearm -> HandTwist -> Hand)
+        # In MMD semi-standard rigs, 肩P shrugs the clavicle while 肩C auto-cancels 肩P (-1.0 append)
+        # so the upper arm translates with the shrugged shoulder without inheriting extra arm pitch.
         for side_g, side_m in (("L", "左"), ("R", "右")):
+            _, q_clav_p = sampler.sample(f"{side_m}肩P", f)
             _, q_clav = sampler.sample(f"{side_m}肩", f)
+            _, q_clav_c = sampler.sample(f"{side_m}肩C", f)
             _, q_arm = sampler.sample(f"{side_m}腕", f)
             _, q_arm_tw = sampler.sample(f"{side_m}腕捩", f)
             _, q_elbow = sampler.sample(f"{side_m}ひじ", f)
             _, q_hand_tw = sampler.sample(f"{side_m}手捩", f)
             _, q_wrist = sampler.sample(f"{side_m}手首", f)
-            w_clav = q_norm(q_mul(q_spine5, q_clav))
-            w_arm = q_norm(q_mul(q_norm(q_mul(w_clav, q_arm)), q_arm_tw))
+            w_clav = q_norm(q_mul(q_spine5, q_mul(q_clav_p, q_clav)))
+            w_arm_base = q_norm(q_mul(q_spine5, q_mul(q_clav, q_clav_c)))
+            w_arm = q_norm(q_mul(q_norm(q_mul(w_arm_base, q_arm)), q_arm_tw))
             w_elbow = q_norm(q_mul(w_arm, q_elbow))
             w_hand = q_norm(q_mul(q_norm(q_mul(w_elbow, q_hand_tw)), q_wrist))
             world_mmd[f"SKEL_{side_g}_Clavicle"] = w_clav
@@ -610,7 +628,7 @@ def convert_vmd_to_vian(
             _, q_f = sampler.sample(m_name, f)
             world_mmd[g_name] = q_norm(q_mul(world_mmd[parent_g], q_f))
 
-        # Legs (Baked FK or Analytical 2-bone IK fallback)
+        # Legs (Baked FK or Analytical 2-bone IK fallback with Tda Miku proportions)
         for side_g, side_m, hip_x in (("L", "左", 0.95), ("R", "右", -0.95)):
             if not use_leg_ik:
                 _, q_thigh = sampler.sample(f"{side_m}足", f)
@@ -622,14 +640,16 @@ def convert_vmd_to_vian(
                 w_ankle = q_norm(q_mul(w_knee, q_ankle))
                 w_toe = q_norm(q_mul(w_ankle, q_toe))
             else:
+                _, q_thigh_hint = sampler.sample(f"{side_m}足", f)
                 ik_p, ik_q = sampler.sample(f"{side_m}足ＩＫ", f)
                 _, q_ankle = sampler.sample(f"{side_m}足首", f)
                 _, q_toe = sampler.sample(f"{side_m}つま先", f)
-                hip_w = v_add(v_add(p_center_mmd, (0.0, 10.5, 0.0)), q_rot(q_pelvis, (hip_x, -0.9, 0.0)))
-                ank_target = v_add((hip_x, 1.0, 0.0), ik_p)
-                pole_fwd = q_rot(q_pelvis, (0.0, 0.0, -1.0))
-                w_thigh, w_knee = solve_leg_ik_mmd(hip_w, ank_target, 4.4, 4.2, pole_fwd)
-                w_ankle = q_norm(q_mul(ik_q, q_ankle))
+                # Tda Miku standard leg geometry: hip Y ≈ 10.7, ankle Y ≈ 1.0, thigh 4.95 + shin 4.75 = 9.70
+                hip_w = v_add(v_add(p_center_mmd, (0.0, 11.4, 0.0)), q_rot(q_pelvis, (hip_x, -0.7, 0.0)))
+                ank_target = v_add(root_p, q_rot(root_q, v_add((hip_x, 1.0, 0.0), ik_p)))
+                pole_fwd = q_rot(q_norm(q_mul(q_pelvis, q_thigh_hint)), (0.0, 0.0, -1.0))
+                w_thigh, w_knee = solve_leg_ik_mmd(hip_w, ank_target, 4.95, 4.75, pole_fwd)
+                w_ankle = q_norm(q_mul(root_q, q_mul(ik_q, q_ankle)))
                 w_toe = q_norm(q_mul(w_ankle, q_toe))
             world_mmd[f"SKEL_{side_g}_Thigh"] = w_thigh
             world_mmd[f"SKEL_{side_g}_Calf"] = w_knee

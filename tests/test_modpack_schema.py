@@ -85,7 +85,13 @@ class TestModpackSchema(unittest.TestCase):
         self.assertTrue((self.dist_dir / "01_gangnamstyle.zip").is_file())
         self.assertTrue((self.dist_dir / "previews" / "gangnamstyle.png").is_file())
 
-        optional_addons = ("californiagurls", "specialist", "drunkenbutterfly")
+        optional_addons = (
+            "californiagurls",
+            "specialist",
+            "drunkenbutterfly",
+            "superidol105",
+            "loligodrequiem",
+        )
         present_optional = [
             name
             for name in optional_addons

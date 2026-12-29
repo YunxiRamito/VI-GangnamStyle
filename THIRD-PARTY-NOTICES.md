@@ -99,7 +99,23 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
-## 6. Reverse-Engineering References
+## 6. 热爱105°C的你 (Super Idol 105°C) Addon Assets
+
+- **MMD Motion Author**: **岚FL**（B站：https://space.bilibili.com/16235896 ，配布预览：https://www.bilibili.com/video/BV1qq4y1M7Ju/ ）
+- **Reference / Original Choreography**: https://www.bilibili.com/video/BV1dw411d7Ea / https://www.bilibili.com/video/BV1FK4y1V7wS
+- **Usage Terms**: Retargeted and converted into GTA VI VIAN v4 format (no redistribution of original `.vmd`); non-commercial, non-violent/non-NSFW fan mod use only.
+
+---
+
+## 7. 肃圣!! 萝莉神镇魂曲☆ (Loli God Requiem) Addon Assets
+
+- **MMD Motion Author**: **Sika**
+- **Music**: しぐれうい — *粛聖!! ロリ神レクイエム☆*
+- **Usage Terms**: Non-commercial fan mod use only, preserving author attribution per the readme.
+
+---
+
+## 8. Reverse-Engineering References
 
 - **VISE** (`letilav0/VISE`, MIT License) — GTA VI 1.0.2.1 entity pool & native ABI documentation.
 - **ViceHook** (`0x000NULL/vicehook`, MIT License) — Port-agnostic PE CodeView PDB game image identification & native RVA tables.

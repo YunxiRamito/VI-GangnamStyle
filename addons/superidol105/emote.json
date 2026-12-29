@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "superidol105",
+  "version": "1.0.0",
+  "author": "岚FL / YunxiRamito",
+  "titles": {
+    "zh-CN": "热爱105°C的你（Super Idol）",
+    "zh-TW": "熱愛105°C的你（Super Idol）",
+    "en": "Super Idol 105°C (热爱105°C的你)",
+    "ja": "熱愛105℃の君へ（Super Idol）"
+  },
+  "intro_s": 0.0,
+  "loop_s": 85.833,
+  "loops": true,
+  "walk": false,
+  "move_speed": 1.0,
+  "forward_only": true,
+  "default_slot": 5,
+  "files": {
+    "stand": "stand.dat",
+    "move": "",
+    "loop_audio": "loop.wav",
+    "intro_audio": "",
+    "icon": "icon.png"
+  }
+}

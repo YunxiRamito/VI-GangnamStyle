@@ -299,10 +299,10 @@
           "key": "slot5_key",
           "type": "hotkey",
           "label": {
-            "zh-CN": "动作插槽 5",
-            "zh-Hant": "動作插槽 5",
-            "en": "Emote Slot 5",
-            "ja": "エモートスロット 5"
+            "zh-CN": "动作插槽 5（默认热爱105°C的你）",
+            "zh-Hant": "動作插槽 5（預設熱愛105°C的你）",
+            "en": "Emote Slot 5 (Super Idol 105°C)",
+            "ja": "エモートスロット 5（熱愛105℃の君へ）"
           },
           "default": "Ctrl+5",
           "binding": {
@@ -316,10 +316,10 @@
           "key": "slot6_key",
           "type": "hotkey",
           "label": {
-            "zh-CN": "动作插槽 6",
-            "zh-Hant": "動作插槽 6",
-            "en": "Emote Slot 6",
-            "ja": "エモートスロット 6"
+            "zh-CN": "动作插槽 6（默认萝莉神镇魂曲）",
+            "zh-Hant": "動作插槽 6（預設蘿莉神鎮魂曲）",
+            "en": "Emote Slot 6 (Loli God Requiem)",
+            "ja": "エモートスロット 6（ロリ神レクイエム）"
           },
           "default": "Ctrl+6",
           "binding": {

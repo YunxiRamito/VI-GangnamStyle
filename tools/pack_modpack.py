@@ -133,12 +133,14 @@ def discover_addons(addons_dir: Path, *, skip_missing_assets: bool = False) -> L
             if not stand or not (p / "assets" / stand).is_file():
                 continue
         dirs.append(p)
-    # Keep canonical slot order: 01 gangnamstyle, 02 californiagurls, 03 specialist, 04 drunkenbutterfly
+    # Keep canonical slot order: 01 gangnamstyle .. 06 loligodrequiem
     order = {
         "gangnamstyle": 0,
         "californiagurls": 1,
         "specialist": 2,
         "drunkenbutterfly": 3,
+        "superidol105": 4,
+        "loligodrequiem": 5,
     }
     dirs.sort(key=lambda p: (order.get(p.name, 99), p.name.lower()))
     if not dirs:

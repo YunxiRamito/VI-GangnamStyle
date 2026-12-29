@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "loligodrequiem",
+  "version": "1.0.0",
+  "author": "Sika / YunxiRamito",
+  "titles": {
+    "zh-CN": "肃圣!! 萝莉神镇魂曲☆",
+    "zh-TW": "肅聖!! 蘿莉神鎮魂曲☆",
+    "en": "Loli God Requiem (萝莉神的安魂曲)",
+    "ja": "粛聖!! ロリ神レクイエム☆"
+  },
+  "intro_s": 0.0,
+  "loop_s": 12.9,
+  "loops": true,
+  "walk": false,
+  "move_speed": 1.0,
+  "forward_only": true,
+  "default_slot": 6,
+  "files": {
+    "stand": "stand.dat",
+    "move": "",
+    "loop_audio": "loop.wav",
+    "intro_audio": "",
+    "icon": "icon.png"
+  }
+}
