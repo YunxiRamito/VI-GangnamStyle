@@ -1069,7 +1069,11 @@ bool write_default_config_ini(const std::wstring& ini_path, const DanceConfig& c
 
     std::fprintf(f, "\n[party]\n");
     std::fprintf(f, "npc_dance_default=%s\n", cfg.npc_dance_default ? "true" : "false");
-    std::fprintf(f, "npc_radius=%.2f\n", static_cast<double>(npc_radius));
+    if (std::fabs(npc_radius - std::round(npc_radius)) < 1e-4f) {
+        std::fprintf(f, "npc_radius=%.0f\n", static_cast<double>(std::round(npc_radius)));
+    } else {
+        std::fprintf(f, "npc_radius=%.2f\n", static_cast<double>(npc_radius));
+    }
     std::fprintf(f, "npc_max=%d\n", npc_max);
 
     std::fprintf(f, "\n[audio]\n");

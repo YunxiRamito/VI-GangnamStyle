@@ -355,17 +355,47 @@ void test_hotkey_state_machine() {
 
 void test_logger(const fs::path& tmp_root) {
     const fs::path log_path = tmp_root / L"logs" / L"test.log";
+    const fs::path prev_path = tmp_root / L"logs" / L"test.prev.log";
+
+    auto read_all = [](const fs::path& p) {
+        std::ifstream ifs(p, std::ios::binary);
+        return std::string((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+    };
+
+    // Launch 1: only test.log exists (no prev yet)
     vidance::log_init(log_path.wstring());
-    vidance::log_write(vidance::LogLevel::Info, "hello %d", 42);
-    vidance::log_write(vidance::LogLevel::Warn, "warning msg");
-    vidance::log_write(vidance::LogLevel::Error, "error msg");
+    vidance::log_write(vidance::LogLevel::Info, "run1 hello %d", 42);
+    // Repeated log_init on same path within same session must NOT double-rotate
+    vidance::log_init(log_path.wstring());
+    vidance::log_write(vidance::LogLevel::Warn, "run1 warning");
     vidance::log_shutdown();
 
-    std::ifstream ifs(log_path, std::ios::binary);
-    std::string content((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
-    CHECK(content.find("[INFO] hello 42") != std::string::npos);
-    CHECK(content.find("[WARN] warning msg") != std::string::npos);
-    CHECK(content.find("[ERROR] error msg") != std::string::npos);
+    CHECK(fs::exists(log_path));
+    CHECK(!fs::exists(prev_path));
+    const std::string r1 = read_all(log_path);
+    CHECK(r1.find("session start") != std::string::npos);
+    CHECK(r1.find("[INFO] run1 hello 42") != std::string::npos);
+    CHECK(r1.find("[WARN] run1 warning") != std::string::npos);
+
+    // Launch 2: test.log -> run2, test.prev.log -> run1
+    vidance::log_init(log_path.wstring());
+    vidance::log_write(vidance::LogLevel::Error, "run2 error");
+    vidance::log_shutdown();
+
+    CHECK(fs::exists(log_path) && fs::exists(prev_path));
+    CHECK(read_all(log_path).find("[ERROR] run2 error") != std::string::npos);
+    CHECK(read_all(log_path).find("run1") == std::string::npos);
+    CHECK(read_all(prev_path).find("run1 hello 42") != std::string::npos);
+
+    // Launch 3: test.log -> run3, test.prev.log -> run2 (run1 evicted; strictly 2 launches kept)
+    vidance::log_init(log_path.wstring());
+    vidance::log_write(vidance::LogLevel::Info, "run3 fresh");
+    vidance::log_shutdown();
+
+    CHECK(fs::exists(log_path) && fs::exists(prev_path));
+    CHECK(read_all(log_path).find("run3 fresh") != std::string::npos);
+    CHECK(read_all(prev_path).find("run2 error") != std::string::npos);
+    CHECK(read_all(prev_path).find("run1") == std::string::npos);
 }
 
 } // namespace

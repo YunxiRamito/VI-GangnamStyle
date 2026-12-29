@@ -25,8 +25,9 @@ Standalone, **no-VISE / no-Kerosene / no-ViceHook** native dance mod-pack for **
 - **剧情过场全程可用（主角 / 全体双模式）**
   - 覆写管线直接工作在 RAGE 骨骼求值层（`crmtMotionTree::Evaluate` → `cloth_job` → `eval_pose` / `fast_pose_job`），**不打断剧情任务脚本与镜头，不会导致剧情软锁**。
   - 剧情中 `F9` 关闭 = 仅主角跳（自动兼容过场克隆主角模型）；`F9` 开启 = 过场内所有人形角色全体齐跳！
-- **暂停同步音频**
+- **暂停同步音频与两代轮转日志**
   - XAudio2 异步无缝循环播放 `loop.wav`，监听游戏内存暂停标志，打开暂停菜单时音乐与骨骼动画同步冻结，返回游戏瞬间精准恢复。
+  - 每次启动自动将上一次日志轮转为 `vi_dance.prev.log`，严格只保留**本次启动 (`vi_dance.log`)** 与**上次启动 (`vi_dance.prev.log`)** 两份日志，不会无限膨胀磁盘。
 - **Launcher VI MOD 包（Addon 扩展架构）**
   - 核心组件 (`00_core.zip`) 与动作资源组件 (`01_gangnamstyle.zip` 等) 分离，后续扩展新舞蹈只需新增纯数据组件包（`.dat` + `.wav` + `emote.json` + `icon.png`）。
 
@@ -45,17 +46,24 @@ Standalone, **no-VISE / no-Kerosene / no-ViceHook** native dance mod-pack for **
 
 ```text
 <port_dir>/mods/
-├── vi_dance_core.dll                 # 核心组件 (00_core.zip, 必装)
+├── vi_dance_core.dll                               # 核心组件 (00_core.zip, 必装)
 └── vi_dance/
-    ├── config.ini                    # 插槽绑定、热键、NPC 半径、音量、剧情模式开关
-    ├── vi_dance.log                  # 运行日志
+    ├── community.vi-gangnamstyle.vi-menu.json      # Launcher VI 四语设置菜单声明
+    ├── config.ini                                  # 插槽绑定、热键、NPC 半径、音量、移动/剧情开关
+    ├── vi_dance.log                                # 本次启动运行日志
+    ├── vi_dance.prev.log                           # 上次启动运行日志（严格只留最近两次）
     └── addons/
-        └── gangnamstyle/             # Addon 组件 (01_gangnamstyle.zip, 纯数据)
-            ├── emote.json            # 动作元数据（四语名称、时长、默认槽位、文件清单）
-            ├── stand.dat             # 原地动作 (VIAN 二进制)
-            ├── move.dat              # 移动动作 (VIAN 二进制，可选)
-            ├── loop.wav              # 循环音乐 (PCM/Float WAV)
-            └── icon.png              # 预览图
+        ├── gangnamstyle/                           # Addon 组件 (01_gangnamstyle.zip, 纯数据)
+        │   ├── emote.json
+        │   ├── stand.dat
+        │   ├── move.dat
+        │   ├── loop.wav
+        │   └── icon.png
+        └── californiagurls/                        # Addon 组件 (02_californiagurls.zip, 纯数据)
+            ├── emote.json
+            ├── stand.dat
+            ├── loop.wav
+            └── icon.png
 ```
 
 ### 如何制作新舞蹈 Addon 扩展包

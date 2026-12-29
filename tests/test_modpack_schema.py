@@ -107,7 +107,7 @@ class TestModpackSchema(unittest.TestCase):
         self.assertEqual(draft["packageMode"], "mod-pack")
         self.assertEqual(draft["installLayout"], "mods-dir")
         self.assertIsNone(draft["package"])
-        self.assertEqual(draft["minLauncherVersion"], "1.9.0.2")
+        self.assertEqual(draft["minLauncherVersion"], "1.9.1.0")
         expected_components = 3 if has_cg else 2
         self.assertEqual(len(draft["pack"]["components"]), expected_components)
         self.assertTrue(draft["pack"]["components"][0]["required"])

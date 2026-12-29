@@ -100,9 +100,14 @@ struct DanceController::Impl {
         std::vector<void*> peds;
         runtime.scan_nearby_peds(snap.ped, snap.x, snap.y, snap.z, cfg.npc_radius, cfg.npc_max, peds);
         const ActiveClipSpec spec = make_clip_spec(*active_addon);
+        int added = 0;
         for (void* npc : peds) {
-            if (!pose.is_ped_active(npc))
-                pose.start_ped(npc, spec, false, false, false, true);
+            if (!pose.is_ped_active(npc) && pose.start_ped(npc, spec, false, false, false, true))
+                ++added;
+        }
+        if (added > 0) {
+            log_write(LogLevel::Info, "dance_controller: recruited %d nearby NPC(s) (total active slots=%d)",
+                      added, pose.active_slot_count());
         }
     }
 
@@ -198,14 +203,34 @@ bool DanceController::init(HMODULE self_module, uintptr_t game_base) {
 
     impl_->hotkeys.set_npc_mode(impl_->cfg.npc_dance_default);
 
-    log_write(LogLevel::Info, "dance_controller: discovered %zu addon(s), npc_toggle=%s, npc_default=%d, move_while_dancing=%d, limit_move_speed=%d",
+    log_write(LogLevel::Info, "dance_controller: discovered %zu addon(s), npc_toggle=%s, npc_default=%d, radius=%.1f, max=%d, cutscene=%d, move_while_dancing=%d, walk_switch=%d, limit_speed=%d, music=%d (vol=%.2f)",
               impl_->addons.size(),
               format_hotkey_binding(impl_->cfg.npc_toggle_key).c_str(),
               impl_->cfg.npc_dance_default ? 1 : 0,
+              static_cast<double>(impl_->cfg.npc_radius),
+              impl_->cfg.npc_max,
+              impl_->cfg.allow_in_cutscene ? 1 : 0,
               impl_->cfg.allow_move_while_dancing ? 1 : 0,
-              impl_->cfg.limit_move_speed ? 1 : 0);
+              impl_->cfg.allow_walk_switch ? 1 : 0,
+              impl_->cfg.limit_move_speed ? 1 : 0,
+              impl_->cfg.music_enabled ? 1 : 0,
+              static_cast<double>(impl_->cfg.music_volume));
 
-    impl_->music.init();
+    for (int i = 0; i < kSlotCount; ++i) {
+        const EmoteAddon* a = impl_->resolved.slot_addons[static_cast<size_t>(i)];
+        const std::string hk = format_hotkey_binding(impl_->cfg.slot_keys[static_cast<size_t>(i)]);
+        if (a) {
+            log_write(LogLevel::Info, "dance_controller: slot %d [%s] -> %s (loop=%.3fs, move=%d, audio=%d)",
+                      i + 1, hk.empty() ? "unbound" : hk.c_str(), a->id.c_str(),
+                      static_cast<double>(a->loop_s),
+                      !a->move_clip_path.empty() ? 1 : 0,
+                      (!a->loop_wav_path.empty() || !a->intro_wav_path.empty()) ? 1 : 0);
+        }
+    }
+
+    const bool audio_ok = impl_->music.init();
+    log_write(audio_ok ? LogLevel::Info : LogLevel::Warn,
+              "dance_controller: XAudio2 music player %s", audio_ok ? "ready" : "unavailable");
 
     if (!impl_->runtime.init(game_base)) {
         log_write(LogLevel::Error, "dance_controller: GameRuntime init failed");

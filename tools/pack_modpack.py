@@ -29,6 +29,7 @@ PACK_DATA_EXTENSIONS = frozenset(
 TARGET_REPOS: List[str] = [
     "skuza-oss/vodka",
     "ClemEsBot1/vodka-continued",
+    "VGLALALA/vodka-rdna",
     "recompdev/tequila",
     "gamingwithhomie/larp",
     "larp-more-better/larp-more-better",
@@ -36,6 +37,7 @@ TARGET_REPOS: List[str] = [
     "ka1qux/clancy-larp",
     "cgz12345/larp-nomesh-patch",
     "Decbuan/Larp-D",
+    "RedLightDOWN/VIvidia",
     "DKSus17/Suspect",
 ]
 
@@ -70,12 +72,12 @@ npc_toggle=F9
 
 [party]
 npc_dance_default=false
-npc_radius=45.00
+npc_radius=45
 npc_max=64
 
 [audio]
 music_enabled=true
-music_volume=0.850
+music_volume=0.85
 feedback_beep=true
 
 [gameplay]
@@ -295,19 +297,19 @@ def pack_modpack(
         "installLayout": "mods-dir",
         "package": None,
         "version": version,
-        "minLauncherVersion": "1.9.0.2",
+        "minLauncherVersion": "1.9.1.0",
         "targetRepos": list(TARGET_REPOS),
         "title": {
-            "zh-CN": "江南 Style 独立舞蹈包（免 VISE）",
-            "zh-TW": "江南 Style 獨立舞蹈包（免 VISE）",
-            "en": "Gangnam Style Standalone Dance Pack (No-VISE)",
-            "ja": "江南スタイル独立ダンスパック（VISE不要）",
+            "zh-CN": "随时随地江南 Style 舞蹈包（免 VISE）",
+            "zh-TW": "隨時隨地江南 Style 舞蹈包（免 VISE）",
+            "en": "Gangnam Style Everywhere Dance Pack (No-VISE)",
+            "ja": "いつでも江南スタイル ダンスパック（VISE不要）",
         },
         "description": {
-            "zh-CN": "无需 VISE 的 GTA VI 独立舞蹈扩展包，内置核心舞蹈引擎与江南 Style 站立/移动骨骼动画及循环音乐，支持按键触发与 NPC 同步热舞。",
-            "zh-TW": "無需 VISE 的 GTA VI 獨立舞蹈擴充包，內建核心舞蹈引擎與江南 Style 站立/移動骨骼動畫及循環音樂，支援按鍵觸發與 NPC 同步熱舞。",
-            "en": "Standalone no-VISE GTA VI dance mod-pack featuring the core dance engine plus Gangnam Style stand/walk skeletal animations, looping audio, hotkey trigger, and NPC dance sync.",
-            "ja": "VISE不要のGTA VI向け独立ダンスModパック。コアダンスエンジンと江南スタイルの待機・移動骨格アニメーション、ループ音声、ホットキー起動およびNPC同期ダンスを収録。",
+            "zh-CN": "免 VISE 的 GTA VI 独立舞蹈扩展包，内含核心引擎、江南 Style 与加州女孩两个可选舞蹈组件。支持 8 个可自定义单键/组合键槽位（默认 Ctrl+F1~F8）、F9 控制附近 NPC 与剧情全员共舞、边走/跑/跳边跳及剧情过场内随时起舞，并在启动器内提供可视化配置菜单。",
+            "zh-TW": "免 VISE 的 GTA VI 獨立舞蹈擴充包，內含核心引擎、江南 Style 與加州女孩兩個可選舞蹈元件。支援 8 個可自訂單鍵／組合鍵槽位（預設 Ctrl+F1~F8）、F9 控制附近 NPC 與劇情全員共舞、邊走／跑／跳邊跳及劇情過場內隨時起舞，並在啟動器內提供視覺化設定選單。",
+            "en": "Standalone no-VISE GTA VI dance mod-pack with the core engine plus optional Gangnam Style and California Gurls dance add-ons. Supports 8 customizable single/combo hotkey slots (default Ctrl+F1–F8), F9 nearby NPC & full-cutscene cast dance toggle, walking/running/jumping while dancing, cutscene playback, and a built-in Launcher VI settings menu.",
+            "ja": "VISE不要のGTA VI独立ダンスModパック。コアエンジンに加え、江南スタイルとカリフォルニア・ガールズの追加ダンスを収録。8つの単体・組み合わせホットキー枠（既定 Ctrl+F1〜F8）、F9での周辺NPC・カットシーン全員同期、移動・ダッシュ・ジャンプ中のダンス継続、ランチャー内設定メニューに対応。",
         },
         "pack": {
             "schema": 1,

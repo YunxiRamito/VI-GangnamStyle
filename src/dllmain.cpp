@@ -9,6 +9,7 @@
 #include <windows.h>
 
 #include <atomic>
+#include <string>
 
 namespace {
 
@@ -21,38 +22,80 @@ bool detect_conflicting_pose_plugin() {
            GetModuleHandleW(L"VIEmotes.asi") != nullptr;
 }
 
+bool dir_exists_w(const std::wstring& path) {
+    const DWORD attr = GetFileAttributesW(path.c_str());
+    return attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY) != 0;
+}
+
+std::wstring resolve_log_path(HMODULE mod) {
+    wchar_t buf[MAX_PATH * 2]{};
+    const DWORD n = GetModuleFileNameW(mod, buf, static_cast<DWORD>(std::size(buf)));
+    std::wstring dll_dir = L".";
+    if (n > 0 && n < std::size(buf)) {
+        std::wstring path(buf, n);
+        const size_t slash = path.find_last_of(L"\\/");
+        if (slash != std::wstring::npos)
+            dll_dir = path.substr(0, slash);
+    }
+    if (dir_exists_w(dll_dir + L"\\vi_dance"))
+        return dll_dir + L"\\vi_dance\\vi_dance.log";
+    if (dir_exists_w(dll_dir + L"\\mods\\vi_dance"))
+        return dll_dir + L"\\mods\\vi_dance\\vi_dance.log";
+    return dll_dir + L"\\vi_dance\\vi_dance.log";
+}
+
 DWORD WINAPI worker_thread_proc(LPVOID) {
     vidance::fault_guard_install();
+    vidance::log_init(resolve_log_path(g_self_module));
+    vidance::log_write(vidance::LogLevel::Info, "vi_dance_core: worker started (retains current vi_dance.log + previous vi_dance.prev.log)");
 
     if (detect_conflicting_pose_plugin()) {
         vidance::log_write(vidance::LogLevel::Warn,
                            "vi_dance_core: detected VI-Emotes pose plugin loaded; yielding to avoid hook conflict");
+        vidance::log_shutdown();
         vidance::fault_guard_uninstall();
         return 0;
     }
 
     // Poll port-agnostic game image locator until GTA VI 1.0.2.1 is mapped
     vidance::GameImageInfo img{};
+    int poll_count = 0;
     while (!g_stop_requested.load(std::memory_order_acquire)) {
         if (detect_conflicting_pose_plugin()) {
             vidance::log_write(vidance::LogLevel::Warn,
                                "vi_dance_core: VI-Emotes loaded during startup; yielding cleanly");
+            vidance::log_shutdown();
             vidance::fault_guard_uninstall();
             return 0;
         }
         img = vidance::locate_game_image();
         if (img.found)
             break;
+        if (poll_count == 0 || (poll_count % 40) == 0) {
+            vidance::log_write(vidance::LogLevel::Info,
+                               "vi_dance_core: waiting for GTA VI 1.0.2.1 game image (attempt %d)...", poll_count + 1);
+        }
+        ++poll_count;
         Sleep(250);
     }
 
     if (g_stop_requested.load(std::memory_order_acquire) || !img.found) {
+        vidance::log_write(vidance::LogLevel::Warn, "vi_dance_core: exiting before game image ready");
+        vidance::log_shutdown();
         vidance::fault_guard_uninstall();
         return 0;
     }
 
+    vidance::log_write(vidance::LogLevel::Info,
+                       "vi_dance_core: located game image base=0x%llX size=0x%zX pdb=%s",
+                       static_cast<unsigned long long>(img.base),
+                       img.size,
+                       img.pdb_name.empty() ? "<sig-fallback>" : img.pdb_name.c_str());
+
     vidance::DanceController controller;
     if (!controller.init(g_self_module, img.base)) {
+        vidance::log_write(vidance::LogLevel::Error, "vi_dance_core: DanceController init failed; shutting down");
+        vidance::log_shutdown();
         vidance::fault_guard_uninstall();
         return 0;
     }
