@@ -83,10 +83,14 @@ class TestModpackSchema(unittest.TestCase):
         self.assertTrue((self.dist_dir / "01_gangnamstyle.zip").is_file())
         self.assertTrue((self.dist_dir / "previews" / "gangnamstyle.png").is_file())
 
+        has_validator = (
+            verify_modpack.DEFAULT_VALIDATOR_JS is not None
+            and verify_modpack.DEFAULT_VALIDATOR_JS.is_file()
+        )
         errors = verify_modpack.verify_modpack(
             self.dist_dir,
             validator_js=verify_modpack.DEFAULT_VALIDATOR_JS,
-            require_node_validator=verify_modpack.DEFAULT_VALIDATOR_JS.is_file(),
+            require_node_validator=has_validator,
         )
         self.assertEqual(errors, [], f"Unexpected verification errors: {errors}")
 
