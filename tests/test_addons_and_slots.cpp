@@ -232,8 +232,13 @@ void test_config_ini(const fs::path& tmp_root) {
     vidance::DanceConfig def_cfg{};
     def_cfg.npc_max = 999;
     CHECK(vidance::load_config_ini(missing_ini.wstring(), def_cfg));
-    CHECK(def_cfg.npc_toggle_key.vk == 0x78u && !def_cfg.npc_toggle_key.has_modifier());
-    CHECK(def_cfg.slot_keys[0].vk == 0x70u && def_cfg.slot_keys[0].ctrl);
+    // Default config: Ctrl+1..Ctrl+8 for slots, Ctrl+9 for NPC toggle
+    CHECK(def_cfg.npc_toggle_key.vk == static_cast<uint32_t>('9') && def_cfg.npc_toggle_key.ctrl &&
+          !def_cfg.npc_toggle_key.alt && !def_cfg.npc_toggle_key.shift);
+    CHECK(def_cfg.slot_keys[0].vk == static_cast<uint32_t>('1') && def_cfg.slot_keys[0].ctrl);
+    CHECK(def_cfg.slot_keys[7].vk == static_cast<uint32_t>('8') && def_cfg.slot_keys[7].ctrl);
+    CHECK(vidance::format_hotkey_binding(def_cfg.slot_keys[0]) == "Ctrl+1");
+    CHECK(vidance::format_hotkey_binding(def_cfg.npc_toggle_key) == "Ctrl+9");
     CHECK(def_cfg.allow_move_while_dancing);
     CHECK(!def_cfg.limit_move_speed);
     CHECK(def_cfg.npc_max == 64);
@@ -284,9 +289,10 @@ void test_config_ini(const fs::path& tmp_root) {
 
 void test_hotkey_state_machine() {
     vidance::DanceConfig cfg{};
-    // Slot 0: default Ctrl+F1, Slot 1: single key G, Slot 2: single key F1 (shares VK with Slot 0!)
+    // Slot 0: default Ctrl+1, Slot 1: single key G, Slot 2: single key 1 (shares VK with Slot 0!),
+    // NPC toggle: default Ctrl+9
     cfg.slot_keys[1] = vidance::HotkeyBinding{static_cast<uint32_t>('G'), false, false, false};
-    cfg.slot_keys[2] = vidance::HotkeyBinding{0x70u, false, false, false}; // single key F1
+    cfg.slot_keys[2] = vidance::HotkeyBinding{static_cast<uint32_t>('1'), false, false, false}; // single key 1
 
     std::array<bool, 8> occupied{};
     occupied[0] = true;
@@ -297,22 +303,22 @@ void test_hotkey_state_machine() {
     CHECK(sm.active_slot() == -1);
     CHECK(!sm.npc_mode());
 
-    // 1. Ctrl+F1 starts slot 0 and does NOT trigger single-key F1 (slot 2)
+    // 1. Ctrl+1 starts slot 0 and does NOT trigger single-key 1 (slot 2)
     vidance::HotkeyInput in{};
     in.ctrl_down = true;
     in.slot_key_down[0] = true;
-    in.slot_key_down[2] = true; // same VK F1
+    in.slot_key_down[2] = true; // same VK '1'
     auto ev = sm.update(in, cfg.slot_keys, cfg.npc_toggle_key, occupied);
     CHECK(ev.start_or_switch && !ev.stop_dance && ev.target_slot == 0);
     CHECK(sm.active_slot() == 0);
 
-    // 2. Holding Ctrl+F1 across multiple ticks must NOT re-trigger
+    // 2. Holding Ctrl+1 across multiple ticks must NOT re-trigger
     for (int i = 0; i < 5; ++i) {
         ev = sm.update(in, cfg.slot_keys, cfg.npc_toggle_key, occupied);
         CHECK(!ev.start_or_switch && !ev.stop_dance && !ev.npc_mode_toggled);
     }
 
-    // 3. Release and re-press Ctrl+F1 -> stops dance
+    // 3. Release and re-press Ctrl+1 -> stops dance
     in = {};
     sm.update(in, cfg.slot_keys, cfg.npc_toggle_key, occupied);
     in.ctrl_down = true;
@@ -329,22 +335,21 @@ void test_hotkey_state_machine() {
     ev = sm.update(in, cfg.slot_keys, cfg.npc_toggle_key, occupied);
     CHECK(ev.start_or_switch && ev.target_slot == 1 && sm.active_slot() == 1);
 
-    // 5. Press single-key F9 while sprinting (Shift held) -> toggles NPC mode ON
+    // 5. Bare 9 (without Ctrl) must NOT trigger default Ctrl+9 NPC toggle
+    in.npc_key_down = true;
+    ev = sm.update(in, cfg.slot_keys, cfg.npc_toggle_key, occupied);
+    CHECK(!ev.npc_mode_toggled && !sm.npc_mode());
+
+    // 6. Release, then press Ctrl+9 -> toggles NPC mode ON
+    in = {};
+    sm.update(in, cfg.slot_keys, cfg.npc_toggle_key, occupied);
+    in.ctrl_down = true;
     in.npc_key_down = true;
     ev = sm.update(in, cfg.slot_keys, cfg.npc_toggle_key, occupied);
     CHECK(ev.npc_mode_toggled && ev.npc_mode_now && sm.npc_mode());
     CHECK(sm.active_slot() == 1);
 
-    // 6. Release F9, hold Ctrl+F9 -> does NOT trigger single-key F9
-    in.npc_key_down = false;
-    sm.update(in, cfg.slot_keys, cfg.npc_toggle_key, occupied);
-    in.ctrl_down = true;
-    in.shift_down = false;
-    in.npc_key_down = true;
-    ev = sm.update(in, cfg.slot_keys, cfg.npc_toggle_key, occupied);
-    CHECK(!ev.npc_mode_toggled && sm.npc_mode());
-
-    // 7. Single-key F1 (without Ctrl) triggers slot 2
+    // 7. Single-key 1 (without Ctrl) triggers slot 2
     in = {};
     sm.update(in, cfg.slot_keys, cfg.npc_toggle_key, occupied);
     in.slot_key_down[0] = true;

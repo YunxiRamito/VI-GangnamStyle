@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "specialist",
+  "version": "1.0.0",
+  "author": "Atlus / Seto / MrPolarBear / YunxiRamito",
+  "titles": {
+    "zh-CN": "Specialist（女神异闻录4 无尽版）",
+    "zh-TW": "Specialist（女神異聞錄4 無盡版）",
+    "en": "Specialist (Never End ver.)",
+    "ja": "Specialist (Never End ver.)"
+  },
+  "intro_s": 0.0,
+  "loop_s": 138.733,
+  "loops": true,
+  "walk": false,
+  "move_speed": 1.0,
+  "forward_only": true,
+  "default_slot": 3,
+  "files": {
+    "stand": "stand.dat",
+    "move": "",
+    "loop_audio": "loop.wav",
+    "intro_audio": "",
+    "icon": "icon.png"
+  }
+}

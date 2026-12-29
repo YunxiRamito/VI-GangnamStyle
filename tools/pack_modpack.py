@@ -60,15 +60,15 @@ slot7=
 slot8=
 
 [hotkeys]
-slot1_key=Ctrl+F1
-slot2_key=Ctrl+F2
-slot3_key=Ctrl+F3
-slot4_key=Ctrl+F4
-slot5_key=Ctrl+F5
-slot6_key=Ctrl+F6
-slot7_key=Ctrl+F7
-slot8_key=Ctrl+F8
-npc_toggle=F9
+slot1_key=Ctrl+1
+slot2_key=Ctrl+2
+slot3_key=Ctrl+3
+slot4_key=Ctrl+4
+slot5_key=Ctrl+5
+slot6_key=Ctrl+6
+slot7_key=Ctrl+7
+slot8_key=Ctrl+8
+npc_toggle=Ctrl+9
 
 [party]
 npc_dance_default=false
@@ -133,8 +133,13 @@ def discover_addons(addons_dir: Path, *, skip_missing_assets: bool = False) -> L
             if not stand or not (p / "assets" / stand).is_file():
                 continue
         dirs.append(p)
-    # Keep gangnamstyle first (01), californiagurls second (02), then alphabetical
-    order = {"gangnamstyle": 0, "californiagurls": 1}
+    # Keep canonical slot order: 01 gangnamstyle, 02 californiagurls, 03 specialist, 04 drunkenbutterfly
+    order = {
+        "gangnamstyle": 0,
+        "californiagurls": 1,
+        "specialist": 2,
+        "drunkenbutterfly": 3,
+    }
     dirs.sort(key=lambda p: (order.get(p.name, 99), p.name.lower()))
     if not dirs:
         raise RuntimeError(f"No valid addon directories with emote.json found in {addons_dir}")
@@ -274,20 +279,21 @@ def pack_modpack(
         )
         print(f"  [PACK] {addon_zip.name:<24} {size_bytes:>10,} bytes  sha256={sha256_hex}")
 
+        addon_ver = emote.get("version", "1.0.0")
         comp: dict = {
             "id": emote["id"],
-            "version": emote.get("version", version),
+            "version": addon_ver,
             "titles": {lang: emote["titles"][lang] for lang in REQUIRED_LANGUAGES},
             "required": False,
             "group": "Dances",
             "requires": ["core"],
-            "minCoreVersion": version,
-            "packageUrl": f"{base_url}/{version}/{sha256_hex}.zip",
+            "minCoreVersion": "1.0.0",
+            "packageUrl": f"{base_url}/{addon_ver}/{sha256_hex}.zip",
             "sizeBytes": size_bytes,
             "sha256": sha256_hex,
         }
         if preview_name:
-            comp["imageUrl"] = f"{base_url}/{version}/previews/{preview_name}"
+            comp["imageUrl"] = f"{base_url}/{addon_ver}/previews/{preview_name}"
         components.append(comp)
 
     draft = {
@@ -306,10 +312,10 @@ def pack_modpack(
             "ja": "いつでも江南Style",
         },
         "description": {
-            "zh-CN": "GTA VI模型舞蹈Add-on，支持8个自定义按键槽位（默认Ctrl+F1-F8），F9可控制附近NPC共同起舞。",
-            "zh-TW": "GTA VI模型舞蹈Add-on，支援8個自訂按鍵槽位（預設Ctrl+F1-F8），F9可控制附近NPC共同起舞。",
-            "en": "GTA VI model dance add-on with 8 customizable hotkey slots (default Ctrl+F1–F8); press F9 to make nearby NPCs dance along.",
-            "ja": "GTA VI向けモデルダンスAdd-on。8つのカスタムホットキー枠（既定 Ctrl+F1〜F8）に対応し、F9で付近のNPCと一緒に踊れます。",
+            "zh-CN": "GTA VI模型舞蹈Add-on，支持8个自定义按键槽位（默认Ctrl+1-8），Ctrl+9可控制附近NPC共同起舞。",
+            "zh-TW": "GTA VI模型舞蹈Add-on，支援8個自訂按鍵槽位（預設Ctrl+1-8），Ctrl+9可控制附近NPC共同起舞。",
+            "en": "GTA VI model dance add-on with 8 customizable hotkey slots (default Ctrl+1–8); press Ctrl+9 to make nearby NPCs dance along.",
+            "ja": "GTA VI向けモデルダンスAdd-on。8つのカスタムホットキー枠（既定 Ctrl+1〜8）に対応し、Ctrl+9で付近のNPCと一緒に踊れます。",
         },
         "pack": {
             "schema": 1,
@@ -349,8 +355,8 @@ def main() -> int:
     )
     parser.add_argument(
         "--version",
-        default="1.0.0",
-        help="Mod-pack release version (default: 1.0.0)",
+        default="1.0.1",
+        help="Mod-pack release version (default: 1.0.1)",
     )
     parser.add_argument(
         "--base-url",

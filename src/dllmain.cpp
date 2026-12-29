@@ -111,7 +111,7 @@ DWORD WINAPI worker_thread_proc(LPVOID) {
             dt = 0.1;
 
         controller.tick(dt);
-        Sleep(16);
+        Sleep(8);
     }
 
     controller.shutdown();

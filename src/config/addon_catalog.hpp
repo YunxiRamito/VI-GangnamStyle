@@ -58,20 +58,20 @@ struct DanceConfig {
     // Slot 1..8 -> addon id (empty string = auto-assign / unbound)
     std::array<std::string, kSlotCount> slots{};
 
-    // Slot 1..8 -> configurable single key or modifier combo (default Ctrl+F1 .. Ctrl+F8)
+    // Slot 1..8 -> configurable single key or modifier combo (default Ctrl+1 .. Ctrl+8)
     std::array<HotkeyBinding, kSlotCount> slot_keys{{
-        {0x70u, true, false, false}, // Ctrl+F1
-        {0x71u, true, false, false}, // Ctrl+F2
-        {0x72u, true, false, false}, // Ctrl+F3
-        {0x73u, true, false, false}, // Ctrl+F4
-        {0x74u, true, false, false}, // Ctrl+F5
-        {0x75u, true, false, false}, // Ctrl+F6
-        {0x76u, true, false, false}, // Ctrl+F7
-        {0x77u, true, false, false}, // Ctrl+F8
+        {'1', true, false, false}, // Ctrl+1
+        {'2', true, false, false}, // Ctrl+2
+        {'3', true, false, false}, // Ctrl+3
+        {'4', true, false, false}, // Ctrl+4
+        {'5', true, false, false}, // Ctrl+5
+        {'6', true, false, false}, // Ctrl+6
+        {'7', true, false, false}, // Ctrl+7
+        {'8', true, false, false}, // Ctrl+8
     }};
 
-    // Virtual-key binding for NPC / cutscene-all dance toggle (default single key F9 = 0x78)
-    HotkeyBinding npc_toggle_key{0x78u, false, false, false};
+    // Virtual-key binding for NPC / cutscene-all dance toggle (default Ctrl+9)
+    HotkeyBinding npc_toggle_key{'9', true, false, false};
 
     bool npc_dance_default = false;
     float npc_radius = 45.0f;

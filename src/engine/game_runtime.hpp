@@ -75,6 +75,11 @@ public:
     void scan_nearby_peds(void* player_ped, float cx, float cy, float cz, float radius, int max_count,
                           std::vector<void*>& out_peds) const;
 
+    // Collects live CPed* pointers across ALL ped pools (g_EntityPools + fwPool + spatial grid)
+    // for cutscene actor resolution (includes `player_ped` if present, deduplicated).
+    void collect_all_peds(void* player_ped, float cx, float cy, float cz,
+                          std::vector<void*>& out_peds) const;
+
     // Safe wrappers around verified 1.0.2.1 game functions.
     void* handle_to_entity(const Handle16& h) const;
     bool entity_to_handle(void* ped, Handle16& out) const;

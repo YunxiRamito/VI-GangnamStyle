@@ -55,6 +55,13 @@ constexpr int kMaxBones = 4096;
 constexpr int kSlots = 128;
 constexpr int kMaxObserved = 128;
 constexpr double kFreeAfter = 4.0;
+constexpr double kDormantPlayerMax = 2.0;
+constexpr double kDormantNpcMax = 15.0;
+
+struct SkelPrefixGrp {
+    const uint8_t* ptr = nullptr;
+    uint16_t cnt = 0;
+};
 
 // Exact hash used by game function 0x144E2AC50 to verify cached rec_holder at owner+0x88
 uint64_t rec_holder_sig(uint64_t frame_desc_sig, uint64_t skel_data_sig) noexcept {
@@ -117,10 +124,10 @@ int fg_bone_count(const uint8_t* state) noexcept {
     return result;
 }
 
-bool fg_bone_posed_mask(const uint8_t* state, int n, uint8_t* out_mask) noexcept {
+bool fg_bone_posed_mask(const uint8_t* state, int n, int mask_n, uint8_t* out_mask) noexcept {
     bool ok = false;
     guarded_exec([&]() noexcept {
-        if (!is_valid_ptr(state) || n <= 0)
+        if (!is_valid_ptr(state) || n <= 0 || mask_n <= 0)
             return;
         const uint8_t* base = *reinterpret_cast<uint8_t* const*>(state);
         if (!is_valid_ptr(base))
@@ -129,8 +136,250 @@ bool fg_bone_posed_mask(const uint8_t* state, int n, uint8_t* out_mask) noexcept
         if (posed == 0 || posed > static_cast<uint32_t>(kMaxBones))
             return;
         const auto* slots = reinterpret_cast<const int16_t*>(base + static_cast<size_t>(posed) * 0x60u + 0x30u);
-        for (int b = 0; b < n; ++b)
+        const int lim = (mask_n < n) ? mask_n : n;
+        for (int b = 0; b < lim; ++b)
             out_mask[b] = (slots[b] != -1) ? 1u : 0u;
+        for (int b = lim; b < n; ++b)
+            out_mask[b] = 0u;
+        ok = true;
+    });
+    return ok;
+}
+
+// Snapshot prefix bone groups covering [0..max_bone_needed] so dynamic trailing weapon/prop
+// bone groups (e.g., 902 <-> 904 on movement, weapon sling, or cutscene prop attach/detach)
+// never invalidate our dance override.
+int fg_read_prefix(const uint8_t* state, int max_bone_needed, SkelPrefixGrp* out, int out_cap,
+                   int* out_total, int* out_covered, int* out_grp0_cnt) noexcept {
+    int result = -2;
+    guarded_exec([&]() noexcept {
+        if (!is_valid_ptr(state)) {
+            result = -1;
+            return;
+        }
+        const uint32_t groups = *reinterpret_cast<const uint32_t*>(state + 0x14);
+        if (groups == 0 || groups > 64) {
+            result = -1;
+            return;
+        }
+        int total = 0, used = 0, covered = 0, g0 = 0;
+        for (uint32_t gi = 0; gi < groups; ++gi) {
+            const uint8_t* grp = *reinterpret_cast<uint8_t* const*>(state + 0x18 + 8 * gi);
+            if (!is_valid_ptr(grp)) {
+                result = -1;
+                return;
+            }
+            const uint16_t cnt = *reinterpret_cast<const uint16_t*>(grp + 0x6C);
+            if (gi == 0)
+                g0 = cnt;
+            if (max_bone_needed < 0 || total <= max_bone_needed) {
+                if (out && used >= out_cap) {
+                    result = -1;
+                    return;
+                }
+                if (out)
+                    out[used] = {grp, cnt};
+                ++used;
+                covered += cnt;
+            }
+            total += cnt;
+        }
+        if (out_total) *out_total = total;
+        if (out_covered) *out_covered = covered;
+        if (out_grp0_cnt) *out_grp0_cnt = g0;
+        result = used;
+    });
+    return result;
+}
+
+bool fg_check_prefix(const uint8_t* state, const SkelPrefixGrp* exp, int exp_cnt, int min_bones,
+                     int* out_cur_bc) noexcept {
+    bool ok = false;
+    guarded_exec([&]() noexcept {
+        if (!is_valid_ptr(state) || exp_cnt <= 0)
+            return;
+        const uint32_t groups = *reinterpret_cast<const uint32_t*>(state + 0x14);
+        if (groups < static_cast<uint32_t>(exp_cnt) || groups > 64)
+            return;
+        int total = 0;
+        for (uint32_t gi = 0; gi < groups; ++gi) {
+            const uint8_t* grp = *reinterpret_cast<uint8_t* const*>(state + 0x18 + 8 * gi);
+            if (!is_valid_ptr(grp))
+                return;
+            const uint16_t cnt = *reinterpret_cast<const uint16_t*>(grp + 0x6C);
+            if (gi < static_cast<uint32_t>(exp_cnt) && (grp != exp[gi].ptr || cnt != exp[gi].cnt))
+                return;
+            total += cnt;
+        }
+        if (out_cur_bc)
+            *out_cur_bc = total;
+        ok = (total >= min_bones);
+    });
+    return ok;
+}
+
+// Reads crBoneData name (def+0x30) for bone index b; returns 1 = muscle/roll helper (MH_/BM_/RB_),
+// 0 = other valid named bone, -1 = unreadable.
+int fg_classify_helper_bone(const uint8_t* state, int b) noexcept {
+    int result = -1;
+    guarded_exec([&]() noexcept {
+        if (!is_valid_ptr(state) || b < 0)
+            return;
+        const uint32_t groups = *reinterpret_cast<const uint32_t*>(state + 0x14);
+        if (groups == 0 || groups > 64)
+            return;
+        int base = 0;
+        for (uint32_t gi = 0; gi < groups; ++gi) {
+            const uint8_t* grp = *reinterpret_cast<uint8_t* const*>(state + 0x18 + 8 * gi);
+            if (!is_valid_ptr(grp))
+                return;
+            const int cnt = *reinterpret_cast<const uint16_t*>(grp + 0x6C);
+            if (b < base + cnt) {
+                const uint8_t* def = *reinterpret_cast<uint8_t* const*>(grp + 0x28);
+                if (!is_valid_ptr(def))
+                    return;
+                const uint8_t* rec = def + 0x50 * (b - base);
+                const char* nm = *reinterpret_cast<const char* const*>(rec + 0x30);
+                if (!is_valid_ptr(nm))
+                    return;
+                int k = 0;
+                while (k < 63 && nm[k] >= 0x20 && nm[k] <= 0x7E)
+                    ++k;
+                if (k < 3)
+                    return;
+                const bool ok_pfx = (nm[0] == 'M' && nm[1] == 'H' && nm[2] == '_') ||
+                                    (nm[0] == 'B' && nm[1] == 'M' && nm[2] == '_') ||
+                                    (nm[0] == 'R' && nm[1] == 'B' && nm[2] == '_');
+                result = ok_pfx ? 1 : 0;
+                return;
+            }
+            base += cnt;
+        }
+    });
+    return result;
+}
+
+// Resolves bone indices directly from `pose_state*` crBoneData records (rec+0x1C hash & rec+0x30 name),
+// enabling cutscene actor binding even for pure CCutSceneAnimatedActor skeletons outside ped pools.
+bool fg_resolve_bones_from_state(const uint8_t* state,
+                                 const uint32_t* req_tags,
+                                 const uint32_t* req_alts,
+                                 int req_count,
+                                 int* out_indices,
+                                 int* out_skel_root,
+                                 int out_rb_arm[2],
+                                 int out_rb_fore[2],
+                                 bool* out_is_humanoid) noexcept {
+    bool ok = false;
+    guarded_exec([&]() noexcept {
+        *out_skel_root = -1;
+        out_rb_arm[0] = out_rb_arm[1] = -1;
+        out_rb_fore[0] = out_rb_fore[1] = -1;
+        *out_is_humanoid = false;
+        for (int e = 0; e < req_count; ++e)
+            out_indices[e] = -1;
+
+        if (!is_valid_ptr(state))
+            return;
+        const uint32_t groups = *reinterpret_cast<const uint32_t*>(state + 0x14);
+        if (groups == 0 || groups > 64)
+            return;
+
+        const uint32_t kPelvis = joaat("SKEL_Pelvis");
+        const uint32_t kHead = joaat("SKEL_Head");
+        const uint32_t kLFoot = joaat("SKEL_L_Foot");
+        const uint32_t kRFoot = joaat("SKEL_R_Foot");
+        const uint32_t kSkelRoot = joaat("SKEL_ROOT");
+        const uint32_t kRbLArm = joaat("RB_L_ArmRoll");
+        const uint32_t kRbRArm = joaat("RB_R_ArmRoll");
+        const uint32_t kRbLFore = joaat("RB_L_ForeArmRoll");
+        const uint32_t kRbRFore = joaat("RB_R_ForeArmRoll");
+
+        auto hash_bone_name = [](const char* nm) noexcept -> uint32_t {
+            if (!is_valid_ptr(nm))
+                return 0;
+            uint32_t h = 0;
+            for (int k = 0; k < 63; ++k) {
+                const unsigned char c = static_cast<unsigned char>(nm[k]);
+                if (c == 0)
+                    break;
+                if (c < 0x20 || c > 0x7E)
+                    return 0;
+                const unsigned char lo = (c >= 'A' && c <= 'Z') ? static_cast<unsigned char>(c + 32) : c;
+                h += lo;
+                h += (h << 10);
+                h ^= (h >> 6);
+            }
+            if (h == 0)
+                return 0;
+            h += (h << 3);
+            h ^= (h >> 11);
+            h += (h << 15);
+            return h;
+        };
+
+        bool has_pelvis = false, has_head = false, has_lf = false, has_rf = false;
+        int b = 0;
+        for (uint32_t gi = 0; gi < groups; ++gi) {
+            const uint8_t* grp = *reinterpret_cast<uint8_t* const*>(state + 0x18 + 8 * gi);
+            if (!is_valid_ptr(grp))
+                return;
+            const int cnt = *reinterpret_cast<const uint16_t*>(grp + 0x6C);
+            const uint8_t* def = *reinterpret_cast<uint8_t* const*>(grp + 0x28);
+            if (cnt > 0 && !is_valid_ptr(def))
+                return;
+            for (int i = 0; i < cnt && b < kMaxBones; ++i, ++b) {
+                const uint8_t* rec = def + 0x50 * i;
+                const uint32_t h1 = *reinterpret_cast<const uint32_t*>(rec + 0x1C);
+                const uint32_t h2 = hash_bone_name(*reinterpret_cast<const char* const*>(rec + 0x30));
+                auto match = [&](uint32_t tag) noexcept -> bool {
+                    return tag != 0 && (h1 == tag || h2 == tag);
+                };
+                if (match(kPelvis)) has_pelvis = true;
+                if (match(kHead)) has_head = true;
+                if (match(kLFoot)) has_lf = true;
+                if (match(kRFoot)) has_rf = true;
+                if (*out_skel_root < 0 && match(kSkelRoot)) *out_skel_root = b;
+                if (out_rb_arm[0] < 0 && match(kRbLArm)) out_rb_arm[0] = b;
+                if (out_rb_arm[1] < 0 && match(kRbRArm)) out_rb_arm[1] = b;
+                if (out_rb_fore[0] < 0 && match(kRbLFore)) out_rb_fore[0] = b;
+                if (out_rb_fore[1] < 0 && match(kRbRFore)) out_rb_fore[1] = b;
+
+                for (int e = 0; e < req_count; ++e) {
+                    if (out_indices[e] < 0 && match(req_tags[e]))
+                        out_indices[e] = b;
+                }
+            }
+        }
+        // Second pass for alt tags if any entry missed primary tag
+        if (has_pelvis && has_head && has_lf && has_rf) {
+            bool any_missing = false;
+            for (int e = 0; e < req_count; ++e) {
+                if (out_indices[e] < 0 && req_alts[e] != 0) {
+                    any_missing = true;
+                    break;
+                }
+            }
+            if (any_missing) {
+                int b2 = 0;
+                for (uint32_t gi = 0; gi < groups; ++gi) {
+                    const uint8_t* grp = *reinterpret_cast<uint8_t* const*>(state + 0x18 + 8 * gi);
+                    const int cnt = *reinterpret_cast<const uint16_t*>(grp + 0x6C);
+                    const uint8_t* def = *reinterpret_cast<uint8_t* const*>(grp + 0x28);
+                    for (int i = 0; i < cnt && b2 < kMaxBones; ++i, ++b2) {
+                        const uint8_t* rec = def + 0x50 * i;
+                        const uint32_t h1 = *reinterpret_cast<const uint32_t*>(rec + 0x1C);
+                        const uint32_t h2 = hash_bone_name(*reinterpret_cast<const char* const*>(rec + 0x30));
+                        for (int e = 0; e < req_count; ++e) {
+                            if (out_indices[e] < 0 && req_alts[e] != 0 &&
+                                (h1 == req_alts[e] || h2 == req_alts[e]))
+                                out_indices[e] = b2;
+                        }
+                    }
+                }
+            }
+        }
+        *out_is_humanoid = (has_pelvis && has_head && has_lf && has_rf);
         ok = true;
     });
     return ok;
@@ -367,9 +616,13 @@ void fg_solver_reset_end(void* solver, bool had_bit) noexcept {
 // ---- Active dance instance & slot structures ----
 
 struct Active {
+    static constexpr int kMaxPrefixGrps = 8;
+
     std::shared_ptr<const Clip> clip_ref;
     const Clip* clip = nullptr;
     std::wstring clip_path;
+    ActiveClipSpec spec{};
+    bool use_move_clip = false;
     std::vector<int> entry_bone;
     int skel_root_bone = -1;
     int rb_arm[2]{-1, -1};
@@ -382,10 +635,18 @@ struct Active {
     bool blend_reset_done = false;
     double hlp_live_t = -1.0;
 
+    SkelPrefixGrp prefix_grps[kMaxPrefixGrps]{};
+    int prefix_cnt = 0;
+    int used_max_bone = 0;
+    int grp0_cnt = 0;
+
+    Handle16 handle{};
     void* ped = nullptr;
     void* state = nullptr;
     bool is_player = false;
     bool is_cutscene_bound = false;
+    bool is_cutscene_fallback = false;
+    double dormant_t = 0.0;
 
     double t_start = 0.0;
     double t_created = 0.0;
@@ -403,6 +664,8 @@ struct Active {
 
     std::mutex mtx;
     std::atomic<int> prep{0}; // 0 pending, 1 ready, -1 failed
+    std::atomic<int> bail{0};
+    std::atomic<bool> logged_prep{false};
     Skeleton skel;
     Retarget rt;
     std::vector<Q> live_lrot;
@@ -422,6 +685,21 @@ struct Active {
     std::atomic<int> expr_calls{0};
 };
 
+int compute_used_max_bone(const Active& a) noexcept {
+    int mx = 0;
+    for (int b : a.rt.write)
+        if (b > mx) mx = b;
+    for (int b : a.chosen_pos)
+        if (b > mx) mx = b;
+    for (int s = 0; s < 2; ++s) {
+        if (a.rb_arm[s] > mx) mx = a.rb_arm[s];
+        if (a.rb_fore[s] > mx) mx = a.rb_fore[s];
+    }
+    for (int b : a.arm_helpers)
+        if (b > mx) mx = b;
+    return mx;
+}
+
 struct Slot {
     std::atomic<Active*> cur{nullptr};
     std::atomic<Active*> prev{nullptr};
@@ -434,6 +712,9 @@ struct Slot {
     uint32_t reset_done_gen = 0;
     void* reset_done_solvers[8]{};
     int reset_done_cnt = 0;
+    double rearm_t = 0.0;
+    int dbg_bc = 0;
+    int dbg_bail = 0;
 };
 
 struct ObservedState {
@@ -445,7 +726,12 @@ struct CutsceneBroadcast {
     bool enabled = false;
     bool protagonist_only = false;
     uint32_t player_model_hash = 0;
+    void* player_ped = nullptr;
+    float px = 0.0f;
+    float py = 0.0f;
+    float pz = 0.0f;
     ActiveClipSpec spec{};
+    std::vector<uint32_t> seen_player_hashes;
 };
 
 } // namespace
@@ -603,7 +889,7 @@ struct PoseHooks::Impl {
                 for (int b = 0; b < n; ++b)
                     pm[b] = (b < fast_n) ? 1u : 0u;
             } else {
-                fg_bone_posed_mask(st, n, pm.data());
+                fg_bone_posed_mask(st, n, n, pm.data());
             }
             const int rec_lim = (fast_n > 0 && fast_n < n) ? fast_n : n;
             std::vector<int> to_read = a.rt.body_chain;
@@ -643,35 +929,65 @@ struct PoseHooks::Impl {
         a.live_legs_complete = legs_complete;
         a.rt.configure_grounding(*a.clip, a.skel, a.chosen_pos, a.live_lrot, a.live_lpos, a.live_legs_complete, true);
 
-        // Collect unwritten shoulder/arm helper subtrees for runaway-helper guard
+        // Collect unwritten shoulder/arm muscle-helper subtrees (restricted to master group 0,
+        // excluding weapon/prop/IK attachment bones PH_*/IK_*, matching VI-Emotes 1.0.62).
         a.arm_helpers.clear();
-        auto is_arm_anchor = [&](int p) -> bool {
-            if (p < 0)
+        {
+            auto is_arm_anchor = [&](int p) -> bool {
+                if (p < 0)
+                    return false;
+                for (int s = 0; s < 2; ++s) {
+                    if (p == a.rt.arm_clav[s] || p == a.rt.arm_bones[s][0] ||
+                        p == a.rt.arm_bones[s][1] || p == a.rt.arm_bones[s][2])
+                        return true;
+                }
                 return false;
-            for (int s = 0; s < 2; ++s) {
-                if (p == a.rt.arm_clav[s] || p == a.rt.arm_bones[s][0] ||
-                    p == a.rt.arm_bones[s][1] || p == a.rt.arm_bones[s][2])
-                    return true;
+            };
+            int g0_cnt = n;
+            fg_read_prefix(st, 0, nullptr, 0, nullptr, nullptr, &g0_cnt);
+            const int hlp_lim = (g0_cnt > 0 && g0_cnt < n) ? g0_cnt : n;
+            std::vector<uint8_t> excl_sub(n, 0);
+            if (is_valid_ptr(a.ped) && runtime) {
+                static const uint32_t kExclTags[] = {
+                    joaat("PH_L_Hand"), joaat("PH_R_Hand"), joaat("IK_L_Hand"), joaat("IK_R_Hand"),
+                };
+                for (uint32_t tag : kExclTags) {
+                    const int eb = runtime->bone_index_of(a.ped, tag);
+                    if (eb >= 0 && eb < n)
+                        excl_sub[eb] = 1u;
+                }
             }
-            return false;
-        };
-        std::vector<uint8_t> in_arm_hlp(n, 0);
-        for (int b = 0; b < n; ++b) {
-            if (a.rt.in_write[b])
-                continue;
-            const int p = a.skel.parent[b];
-            if (is_arm_anchor(p) || (p >= 0 && in_arm_hlp[p])) {
-                in_arm_hlp[b] = 1u;
-                a.arm_helpers.push_back(b);
+            std::vector<uint8_t> in_arm_hlp(n, 0);
+            for (int b = 0; b < hlp_lim; ++b) {
+                const int p = a.skel.parent[b];
+                if (p >= 0 && p < n && excl_sub[p])
+                    excl_sub[b] = 1u;
+                if (excl_sub[b] || a.rt.in_write[b])
+                    continue;
+                if (is_arm_anchor(p) || (p >= 0 && in_arm_hlp[p])) {
+                    in_arm_hlp[b] = 1u;
+                    const int cls = fg_classify_helper_bone(st, b);
+                    if (cls == 1 || cls == -1)
+                        a.arm_helpers.push_back(b);
+                }
             }
         }
+        a.used_max_bone = compute_used_max_bone(a);
+        a.prefix_cnt = fg_read_prefix(st, a.used_max_bone, a.prefix_grps, Active::kMaxPrefixGrps,
+                                      nullptr, nullptr, &a.grp0_cnt);
+        if (a.prefix_cnt <= 0)
+            return false;
         return true;
     }
 
-    static bool prepare_from_cached(Active& a, const Active& old) {
+    bool prepare_from_cached(Active& a, const Active& old) const {
+        const auto* st = static_cast<const uint8_t*>(a.state);
         const int n = static_cast<int>(old.skel.parent.size());
         if (n <= 0 || n > kMaxBones || old.live_lrot.size() != static_cast<size_t>(n) ||
-            old.live_lpos.size() != static_cast<size_t>(n))
+            old.live_lpos.size() != static_cast<size_t>(n) || old.prefix_cnt <= 0)
+            return false;
+        // Never adopt a cached skeleton if the live skeleton's prefix groups already changed.
+        if (!fg_check_prefix(st, old.prefix_grps, old.prefix_cnt, old.used_max_bone + 1, nullptr))
             return false;
         a.skel.parent = old.skel.parent;
         a.skel.bind_rot = old.skel.bind_rot;
@@ -687,11 +1003,50 @@ struct PoseHooks::Impl {
         a.chosen_pos = old.chosen_pos;
         a.live_legs_complete = old.live_legs_complete;
         a.rt.configure_grounding(*a.clip, a.skel, a.chosen_pos, a.live_lrot, a.live_lpos, a.live_legs_complete, true);
-        a.arm_helpers = old.arm_helpers;
-        a.hlp_cached_records = old.hlp_cached_records;
-        a.hlp_cached_rec_n = old.hlp_cached_rec_n;
-        a.hlp_rot_idx = old.hlp_rot_idx;
-        a.hlp_pos_idx = old.hlp_pos_idx;
+
+        // Recompute arm_helpers & prefix groups for the new clip's bone set
+        a.arm_helpers.clear();
+        {
+            auto is_arm_anchor = [&](int p) -> bool {
+                if (p < 0) return false;
+                for (int s = 0; s < 2; ++s)
+                    if (p == a.rt.arm_clav[s] || p == a.rt.arm_bones[s][0] ||
+                        p == a.rt.arm_bones[s][1] || p == a.rt.arm_bones[s][2])
+                        return true;
+                return false;
+            };
+            const int hlp_lim = (old.grp0_cnt > 0 && old.grp0_cnt < n) ? old.grp0_cnt : n;
+            std::vector<uint8_t> excl_sub(n, 0);
+            if (is_valid_ptr(a.ped) && runtime) {
+                static const uint32_t kExclTags[] = {
+                    joaat("PH_L_Hand"), joaat("PH_R_Hand"), joaat("IK_L_Hand"), joaat("IK_R_Hand"),
+                };
+                for (uint32_t tag : kExclTags) {
+                    const int eb = runtime->bone_index_of(a.ped, tag);
+                    if (eb >= 0 && eb < n)
+                        excl_sub[eb] = 1u;
+                }
+            }
+            std::vector<uint8_t> in_arm_hlp(n, 0);
+            for (int b = 0; b < hlp_lim; ++b) {
+                const int p = a.skel.parent[b];
+                if (p >= 0 && p < n && excl_sub[p]) excl_sub[b] = 1u;
+                if (excl_sub[b] || a.rt.in_write[b]) continue;
+                if (is_arm_anchor(p) || (p >= 0 && in_arm_hlp[p])) {
+                    in_arm_hlp[b] = 1u;
+                    const int cls = fg_classify_helper_bone(st, b);
+                    if (cls == 1 || cls == -1)
+                        a.arm_helpers.push_back(b);
+                }
+            }
+        }
+        a.used_max_bone = compute_used_max_bone(a);
+        a.prefix_cnt = fg_read_prefix(st, a.used_max_bone, a.prefix_grps, Active::kMaxPrefixGrps,
+                                      nullptr, nullptr, &a.grp0_cnt);
+        if (a.prefix_cnt <= 0)
+            return false;
+        a.hlp_cached_records = nullptr;
+        a.hlp_cached_rec_n = 0;
         return true;
     }
 
@@ -797,16 +1152,22 @@ struct PoseHooks::Impl {
 
         const auto* st = static_cast<const uint8_t*>(a.state);
         const int n = static_cast<int>(a.skel.parent.size());
-        if (fg_bone_count(st) != n)
+        int cur_bc = 0;
+        if (!fg_check_prefix(st, a.prefix_grps, a.prefix_cnt, a.used_max_bone + 1, &cur_bc)) {
+            a.bail.store(3, std::memory_order_relaxed);
             return;
-        const int rec_n = (rec_count > 0 && rec_count < n) ? rec_count : n;
+        }
+        const int eff_n = (cur_bc < n) ? cur_bc : n;
+        const int rec_n = (rec_count > 0 && rec_count < eff_n) ? rec_count : eff_n;
         a.posed_mask.assign(n, 0);
         if (pass == kPassFastPose) {
             for (int b = 0; b < rec_n; ++b)
                 a.posed_mask[b] = 1u;
-        } else if (!fg_bone_posed_mask(st, n, a.posed_mask.data())) {
+        } else if (!fg_bone_posed_mask(st, n, eff_n, a.posed_mask.data())) {
+            a.bail.store(4, std::memory_order_relaxed);
             return;
         }
+        a.bail.store(0, std::memory_order_relaxed);
 
         const float raw_w = compute_weight(a, now);
         const double ts = a.t_stop.load(std::memory_order_acquire);
@@ -1042,8 +1403,13 @@ struct PoseHooks::Impl {
                     {
                         std::unique_lock<std::mutex> lk(cur->mtx);
                         const int n = static_cast<int>(cur->skel.parent.size());
-                        const int rec_n = (rec_count > 0 && rec_count < n) ? rec_count : n;
-                        reset_arm_helpers(*cur, frame, records, rec_n, frame_bytes, hlp_w, now);
+                        int bc = 0;
+                        if (fg_check_prefix(static_cast<const uint8_t*>(state), cur->prefix_grps, cur->prefix_cnt,
+                                            cur->used_max_bone + 1, &bc)) {
+                            const int eff_n = (bc < n) ? bc : n;
+                            const int rec_n = (rec_count > 0 && rec_count < eff_n) ? rec_count : eff_n;
+                            reset_arm_helpers(*cur, frame, records, rec_n, frame_bytes, hlp_w, now);
+                        }
                     }
                     cur->in_use.fetch_sub(1, std::memory_order_acq_rel);
                 }
@@ -1153,14 +1519,19 @@ struct PoseHooks::Impl {
             {
                 std::unique_lock<std::mutex> lk(cur->mtx);
                 const int n = static_cast<int>(cur->skel.parent.size());
-                const int rec_n = (rec_count > 0 && rec_count < n) ? rec_count : n;
-                const double now = anim_now();
-                Active* prev = sl.prev.load(std::memory_order_acquire);
-                const bool prev_alive = prev && prev->state == state && !prev->finished.load(std::memory_order_acquire) &&
-                                        prev->prep.load(std::memory_order_acquire) == 1;
-                const float w_cur = compute_weight(*cur, now);
-                const bool switching = cur->t_stop.load(std::memory_order_acquire) == 0.0 && prev_alive && w_cur < 0.999f;
-                reset_arm_helpers(*cur, frame, records, rec_n, frame_bytes, switching ? 1.0f : w_cur, now);
+                int bc = 0;
+                if (fg_check_prefix(static_cast<const uint8_t*>(state), cur->prefix_grps, cur->prefix_cnt,
+                                    cur->used_max_bone + 1, &bc)) {
+                    const int eff_n = (bc < n) ? bc : n;
+                    const int rec_n = (rec_count > 0 && rec_count < eff_n) ? rec_count : eff_n;
+                    const double now = anim_now();
+                    Active* prev = sl.prev.load(std::memory_order_acquire);
+                    const bool prev_alive = prev && prev->state == state && !prev->finished.load(std::memory_order_acquire) &&
+                                            prev->prep.load(std::memory_order_acquire) == 1;
+                    const float w_cur = compute_weight(*cur, now);
+                    const bool switching = cur->t_stop.load(std::memory_order_acquire) == 0.0 && prev_alive && w_cur < 0.999f;
+                    reset_arm_helpers(*cur, frame, records, rec_n, frame_bytes, switching ? 1.0f : w_cur, now);
+                }
             }
             cur->in_use.fetch_sub(1, std::memory_order_acq_rel);
             break;
@@ -1194,29 +1565,78 @@ struct PoseHooks::Impl {
             cur->t_stop_wall.store(GameRuntime::wall_now_s(), std::memory_order_release);
     }
 
+    bool resolve_bones(void* ped, void* state, const Clip& clip,
+                       std::vector<int>& out_entry_bone, int& out_skel_root,
+                       int out_rb_arm[2], int out_rb_fore[2]) const {
+        out_entry_bone.assign(clip.entries.size(), -1);
+        out_skel_root = -1;
+        out_rb_arm[0] = out_rb_arm[1] = -1;
+        out_rb_fore[0] = out_rb_fore[1] = -1;
+
+        if (is_valid_ptr(ped) && runtime) {
+            if (runtime->bone_index_of(ped, joaat("SKEL_Pelvis")) >= 0 &&
+                runtime->bone_index_of(ped, joaat("SKEL_Head")) >= 0 &&
+                runtime->bone_index_of(ped, joaat("SKEL_L_Foot")) >= 0 &&
+                runtime->bone_index_of(ped, joaat("SKEL_R_Foot")) >= 0) {
+                for (size_t e = 0; e < clip.entries.size(); ++e) {
+                    int b = runtime->bone_index_of(ped, clip.entries[e].tag);
+                    if (b < 0 && clip.entries[e].alt_tag != 0)
+                        b = runtime->bone_index_of(ped, clip.entries[e].alt_tag);
+                    out_entry_bone[e] = b;
+                }
+                out_skel_root = runtime->bone_index_of(ped, joaat("SKEL_ROOT"));
+                out_rb_arm[0] = runtime->bone_index_of(ped, joaat("RB_L_ArmRoll"));
+                out_rb_arm[1] = runtime->bone_index_of(ped, joaat("RB_R_ArmRoll"));
+                out_rb_fore[0] = runtime->bone_index_of(ped, joaat("RB_L_ForeArmRoll"));
+                out_rb_fore[1] = runtime->bone_index_of(ped, joaat("RB_R_ForeArmRoll"));
+                return true;
+            }
+        }
+
+        if (!is_valid_ptr(state))
+            return false;
+
+        std::vector<uint32_t> tags(clip.entries.size());
+        std::vector<uint32_t> alts(clip.entries.size());
+        for (size_t e = 0; e < clip.entries.size(); ++e) {
+            tags[e] = clip.entries[e].tag;
+            alts[e] = clip.entries[e].alt_tag;
+        }
+        bool is_humanoid = false;
+        if (!fg_resolve_bones_from_state(static_cast<const uint8_t*>(state),
+                                         tags.data(), alts.data(), static_cast<int>(tags.size()),
+                                         out_entry_bone.data(), &out_skel_root,
+                                         out_rb_arm, out_rb_fore, &is_humanoid)) {
+            return false;
+        }
+        return is_humanoid;
+    }
+
     bool start_ped_locked(void* ped, void* state, const ActiveClipSpec& spec, bool is_player,
-                          bool use_move_clip, bool keep_phase, bool sync_to_player, bool cutscene_bound) {
-        if (!runtime || !is_valid_ptr(ped) || !is_valid_ptr(state))
+                          bool use_move_clip, bool keep_phase, bool sync_to_player,
+                          bool cutscene_bound, bool cutscene_fallback = false, float blend_override = -1.0f) {
+        if (!runtime || !is_valid_ptr(state))
+            return false;
+        if (!cutscene_bound && !is_valid_ptr(ped))
             return false;
         const std::wstring& clip_path = (use_move_clip && !spec.move_path.empty()) ? spec.move_path : spec.stand_path;
         auto clip = load_clip_cached(clip_path);
         if (!clip)
             return false;
 
-        // Verify humanoid core bones via runtime->bone_index_of
-        if (runtime->bone_index_of(ped, joaat("SKEL_Pelvis")) < 0 ||
-            runtime->bone_index_of(ped, joaat("SKEL_Head")) < 0 ||
-            runtime->bone_index_of(ped, joaat("SKEL_L_Foot")) < 0 ||
-            runtime->bone_index_of(ped, joaat("SKEL_R_Foot")) < 0) {
+        std::vector<int> entry_bone;
+        int skel_root_bone = -1;
+        int rb_arm[2]{-1, -1};
+        int rb_fore[2]{-1, -1};
+        if (!resolve_bones(ped, state, *clip, entry_bone, skel_root_bone, rb_arm, rb_fore))
             return false;
-        }
 
         // Find existing slot for this ped/state or allocate a new one (slot 0 reserved for gameplay player)
         int target_idx = is_player ? 0 : -1;
         if (!is_player) {
             for (int i = 1; i < kSlots; ++i) {
                 Active* cur = slots[i].cur.load(std::memory_order_acquire);
-                if (cur && (cur->state == state || cur->ped == ped)) {
+                if (cur && (cur->state == state || (is_valid_ptr(ped) && cur->ped == ped))) {
                     target_idx = i;
                     break;
                 }
@@ -1240,30 +1660,40 @@ struct PoseHooks::Impl {
         a->clip_ref = clip;
         a->clip = clip.get();
         a->clip_path = clip_path;
-        a->ped = ped;
+        a->spec = spec;
+        a->use_move_clip = use_move_clip;
+        a->ped = is_valid_ptr(ped) ? ped : nullptr;
+        if (a->ped)
+            runtime->entity_to_handle(a->ped, a->handle);
         a->state = state;
         a->is_player = is_player;
         a->is_cutscene_bound = cutscene_bound;
-
-        a->entry_bone.resize(clip->entries.size(), -1);
-        for (size_t e = 0; e < clip->entries.size(); ++e) {
-            int b = runtime->bone_index_of(ped, clip->entries[e].tag);
-            if (b < 0 && clip->entries[e].alt_tag != 0)
-                b = runtime->bone_index_of(ped, clip->entries[e].alt_tag);
-            a->entry_bone[e] = b;
-        }
-        a->skel_root_bone = runtime->bone_index_of(ped, joaat("SKEL_ROOT"));
-        a->rb_arm[0] = runtime->bone_index_of(ped, joaat("RB_L_ArmRoll"));
-        a->rb_arm[1] = runtime->bone_index_of(ped, joaat("RB_R_ArmRoll"));
-        a->rb_fore[0] = runtime->bone_index_of(ped, joaat("RB_L_ForeArmRoll"));
-        a->rb_fore[1] = runtime->bone_index_of(ped, joaat("RB_R_ForeArmRoll"));
+        a->is_cutscene_fallback = cutscene_fallback;
+        a->entry_bone = std::move(entry_bone);
+        a->skel_root_bone = skel_root_bone;
+        a->rb_arm[0] = rb_arm[0];
+        a->rb_arm[1] = rb_arm[1];
+        a->rb_fore[0] = rb_fore[0];
+        a->rb_fore[1] = rb_fore[1];
 
         const double anow = anim_now();
         a->t_created = anow;
         a->t_start = anow;
-        a->blend_in = (old && old->state == state) ? kBlendSwitch : kBlendIn;
+        if (blend_override > 0.0f) {
+            a->blend_in = blend_override;
+        } else if (cutscene_bound) {
+            a->blend_in = 0.08f;
+        } else {
+            a->blend_in = (old && old->state == state) ? kBlendSwitch : kBlendIn;
+        }
 
-        if (keep_phase && old && old->state == state) {
+        if (old) {
+            a->airborne.store(old->airborne.load(std::memory_order_relaxed), std::memory_order_relaxed);
+            a->rate.store(old->rate.load(std::memory_order_relaxed), std::memory_order_relaxed);
+            a->rate_driven = old->rate_driven;
+        }
+
+        if (keep_phase && old) {
             a->t_start = old->t_start;
         } else if (sync_to_player) {
             Active* p0 = slots[0].cur.load(std::memory_order_acquire);
@@ -1271,14 +1701,17 @@ struct PoseHooks::Impl {
                 a->t_start = p0->t_start;
         }
 
-        // Instant cached preparation when switching clips on the same skeleton (e.g. stand <-> move)
+        // Instant cached preparation ONLY when switching clips on the exact same validated skeleton
+        bool cached_ok = false;
         if (old && old->state == state && old->prep.load(std::memory_order_acquire) == 1) {
             std::unique_lock<std::mutex> lk(old->mtx);
-            if (prepare_from_cached(*a, *old))
+            if (prepare_from_cached(*a, *old)) {
                 a->prep.store(1, std::memory_order_release);
+                cached_ok = true;
+            }
         }
 
-        if (old && old->state == state) {
+        if (old && old->state == state && cached_ok) {
             Active* prev_old = sl.prev.exchange(old, std::memory_order_acq_rel);
             retire_locked(prev_old);
             sl.cur.store(a, std::memory_order_release);
@@ -1293,22 +1726,92 @@ struct PoseHooks::Impl {
         return true;
     }
 
+    bool rebind_or_rearm_slot_locked(int idx, Slot& sl, Active* old, void* ped, void* st, const char* reason) {
+        if (!old || !old->clip_ref || !is_valid_ptr(st))
+            return false;
+        std::vector<int> entry_bone;
+        int skel_root_bone = -1;
+        int rb_arm[2]{-1, -1};
+        int rb_fore[2]{-1, -1};
+        if (!resolve_bones(ped, st, *old->clip, entry_bone, skel_root_bone, rb_arm, rb_fore))
+            return false;
+
+        auto* nb = new Active();
+        nb->clip_ref = old->clip_ref;
+        nb->clip = old->clip;
+        nb->clip_path = old->clip_path;
+        nb->spec = old->spec;
+        nb->use_move_clip = old->use_move_clip;
+        nb->handle = old->handle;
+        nb->ped = is_valid_ptr(ped) ? ped : nullptr;
+        if (nb->ped && !nb->handle.valid() && runtime)
+            runtime->entity_to_handle(nb->ped, nb->handle);
+        nb->state = st;
+        nb->is_player = old->is_player;
+        nb->is_cutscene_bound = old->is_cutscene_bound;
+        nb->is_cutscene_fallback = old->is_cutscene_fallback;
+        nb->entry_bone = std::move(entry_bone);
+        nb->skel_root_bone = skel_root_bone;
+        nb->rb_arm[0] = rb_arm[0];
+        nb->rb_arm[1] = rb_arm[1];
+        nb->rb_fore[0] = rb_fore[0];
+        nb->rb_fore[1] = rb_fore[1];
+        nb->t_start = old->t_start;
+        nb->t_created = anim_now();
+        nb->blend_in = 0.08f;
+        nb->rate.store(old->rate.load(std::memory_order_relaxed), std::memory_order_relaxed);
+        nb->airborne.store(old->airborne.load(std::memory_order_relaxed), std::memory_order_relaxed);
+        nb->rate_driven = old->rate_driven;
+
+        retire_slot_locked(sl);
+        sl.cur.store(nb, std::memory_order_release);
+        if (idx == 0) {
+            log_write(LogLevel::Info, "pose_hooks: slot 0 %s (state=0x%llX bc=%d clip=%s)",
+                      reason, static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(st)),
+                      fg_bone_count(static_cast<const uint8_t*>(st)), old->spec.id.c_str());
+        }
+        return true;
+    }
+
+    bool state_recently_observed(void* st, double max_age_s) {
+        if (!st)
+            return false;
+        const double now_w = GameRuntime::wall_now_s();
+        std::lock_guard<std::mutex> lk(obs_mtx);
+        for (int i = 0; i < kMaxObserved; ++i) {
+            if (observed[i].state == st && (now_w - observed[i].last_seen_wall) <= max_age_s)
+                return true;
+        }
+        return false;
+    }
+
     void recruit_cutscene_actors_locked() {
         if (!cutscene.enabled || !runtime || !base)
             return;
 
         const double now_w = GameRuntime::wall_now_s();
-        const bool player_stale = (now_w - player_pose_seen_wall.load(std::memory_order_relaxed)) > 0.25;
-        if (cutscene.protagonist_only && !player_stale)
-            return;
+        const bool player_stale = (now_w - player_pose_seen_wall.load(std::memory_order_relaxed)) > 0.10;
 
-        // Gather recently observed pose_states that are not yet dancing in any slot
+        // If protagonist_only mode is active and gameplay slot 0 is actively being posed again,
+        // release any Tier-2 proximity/blind fallback slots while keeping Tier-1 exact-hash clones.
+        if (cutscene.protagonist_only && !player_stale) {
+            const int hi = slot_hi.load(std::memory_order_relaxed);
+            for (int s = 1; s < hi; ++s) {
+                Active* cur = slots[s].cur.load(std::memory_order_relaxed);
+                if (cur && cur->is_cutscene_bound && cur->is_cutscene_fallback &&
+                    cur->t_stop.load(std::memory_order_relaxed) == 0.0) {
+                    stop_slot_locked(slots[s]);
+                }
+            }
+        }
+
+        // Gather recently observed pose_states that are not yet dancing in any non-stopping slot
         std::vector<void*> fresh_states;
         {
             std::lock_guard<std::mutex> lk(obs_mtx);
             for (int i = 0; i < kMaxObserved; ++i) {
                 void* st = observed[i].state;
-                if (!st || (now_w - observed[i].last_seen_wall) > 0.5)
+                if (!st || (now_w - observed[i].last_seen_wall) > 0.45)
                     continue;
                 bool already = false;
                 const int hi = slot_hi.load(std::memory_order_relaxed);
@@ -1326,66 +1829,155 @@ struct PoseHooks::Impl {
         if (fresh_states.empty())
             return;
 
-        // Map fresh pose_states -> live CPed* via the ped fwPool (0x0ABB6918) using POD-only array inside VEH guard
-        void* pool_peds_buf[256]{};
-        int pool_peds_n = 0;
-        guarded_exec([&]() noexcept {
-            const uint8_t* pool = *reinterpret_cast<const uint8_t* const*>(base + kPedPoolPtrRva);
-            if (!is_valid_ptr(pool))
-                return;
-            const uint8_t* storage = *reinterpret_cast<const uint8_t* const*>(pool + 0x00);
-            const uint32_t stride = *reinterpret_cast<const uint32_t*>(pool + 0x08);
-            const uint32_t cap = *reinterpret_cast<const uint32_t*>(pool + 0x0C);
-            const uint32_t* pslots = *reinterpret_cast<const uint32_t* const*>(pool + 0x28);
-            const uint32_t mask = *reinterpret_cast<const uint32_t*>(pool + 0x30);
-            if (!is_valid_ptr(storage) || !is_valid_ptr(pslots) || stride < 0x100u || stride > 65536u ||
-                cap == 0 || cap > 8192u || mask == 0)
-                return;
-            for (uint32_t i = 0; i < cap && pool_peds_n < 256; ++i) {
-                if ((pslots[i] & mask) != mask)
-                    continue;
-                const uint8_t* ent = storage + static_cast<size_t>(i) * stride;
-                if (ent[0x30] != 3u)
-                    continue;
-                pool_peds_buf[pool_peds_n++] = const_cast<uint8_t*>(ent);
-            }
-        });
+        // Map fresh pose_states -> live CPed* across ALL ped pools (spatial grid + entity pools + fwPool)
+        std::vector<void*> all_peds;
+        runtime->collect_all_peds(cutscene.player_ped, cutscene.px, cutscene.py, cutscene.pz, all_peds);
 
-        // Known Jason/Lucia cutscene model hash fallbacks (in case player_model_hash == 0)
+        struct StatePedMatch {
+            void* state = nullptr;
+            void* ped = nullptr;
+            uint32_t model_hash = 0;
+            float dist_sq = 1e18f;
+        };
+        std::vector<StatePedMatch> matches;
+        matches.reserve(fresh_states.size());
+
+        for (void* st : fresh_states) {
+            StatePedMatch m{};
+            m.state = st;
+            for (void* ped : all_peds) {
+                if (runtime->ped_skeleton_of(ped) == st) {
+                    m.ped = ped;
+                    m.model_hash = runtime->read_entity_model_hash(ped);
+                    float x = 0.0f, y = 0.0f, z = 0.0f;
+                    if (runtime->read_entity_pos(ped, x, y, z)) {
+                        const float dx = x - cutscene.px, dy = y - cutscene.py, dz = z - cutscene.pz;
+                        m.dist_sq = dx * dx + dy * dy + dz * dz;
+                    }
+                    break;
+                }
+            }
+            matches.push_back(m);
+        }
+
+        // Cutscene-All mode (Ctrl+9 ON): bind EVERY fresh humanoid skeleton (pool ped OR direct state*)
+        if (!cutscene.protagonist_only) {
+            int bound_now = 0;
+            for (const auto& m : matches) {
+                if (start_ped_locked(m.ped, m.state, cutscene.spec, false, false, false, true, true, false, 0.08f))
+                    ++bound_now;
+            }
+            if (bound_now > 0) {
+                log_write(LogLevel::Info, "pose_hooks: cutscene-all bound %d actor(s) (total active=%d)",
+                          bound_now, active_slot_count_locked());
+            }
+            return;
+        }
+
+        // Protagonist-Only mode (Ctrl+9 OFF):
+        // Check if we already have an actively-evaluating cutscene-bound slot
+        bool has_active_cutscene_protag = false;
+        {
+            const int hi = slot_hi.load(std::memory_order_relaxed);
+            for (int s = 1; s < hi; ++s) {
+                Active* cur = slots[s].cur.load(std::memory_order_relaxed);
+                if (cur && cur->is_cutscene_bound && cur->t_stop.load(std::memory_order_relaxed) == 0.0 &&
+                    state_recently_observed(cur->state, 0.20)) {
+                    has_active_cutscene_protag = true;
+                    break;
+                }
+            }
+        }
+
+        auto is_exact_player_hash = [&](uint32_t mh) -> bool {
+            if (mh == 0) return false;
+            if (cutscene.player_model_hash != 0 && mh == cutscene.player_model_hash)
+                return true;
+            for (uint32_t sh : cutscene.seen_player_hashes)
+                if (sh == mh) return true;
+            return false;
+        };
+
+        // Tier 1 (ALWAYS runs in cutscene, even when off-camera slot 0 still ticks):
+        // bind cutscene clones matching the exact gameplay player model hash (Jason / Lucia).
+        for (const auto& m : matches) {
+            if (m.ped && is_exact_player_hash(m.model_hash)) {
+                if (start_ped_locked(m.ped, m.state, cutscene.spec, false, false, false, true, true, false, 0.08f)) {
+                    log_write(LogLevel::Info,
+                              "pose_hooks: cutscene protagonist clone bound (tier1 hash=0x%08X state=0x%llX)",
+                              static_cast<unsigned>(m.model_hash),
+                              static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(m.state)));
+                    has_active_cutscene_protag = true;
+                }
+            }
+        }
+
+        if (!player_stale || has_active_cutscene_protag)
+            return;
+
+        // Tier 2a: Known Jason/Lucia cutscene archetype names
         static const uint32_t kProtagFallbacks[] = {
             joaat("player_zero"), joaat("player_one"),
             joaat("cs_jason"), joaat("cs_lucia"),
             joaat("ig_jason"), joaat("ig_lucia"),
+            joaat("p_m_jason"), joaat("p_f_lucia"),
+            joaat("cs_jason_01"), joaat("cs_lucia_01"),
         };
-
-        for (int pi = 0; pi < pool_peds_n; ++pi) {
-            void* ped = pool_peds_buf[pi];
-            void* st = runtime->ped_skeleton_of(ped);
-            if (!st)
+        for (const auto& m : matches) {
+            if (!m.ped || m.model_hash == 0)
                 continue;
-            if (std::find(fresh_states.begin(), fresh_states.end(), st) == fresh_states.end())
-                continue;
-
-            if (cutscene.protagonist_only) {
-                const uint32_t mh = runtime->read_entity_model_hash(ped);
-                bool match = (cutscene.player_model_hash != 0 && mh == cutscene.player_model_hash);
-                if (!match && mh != 0) {
-                    for (uint32_t fb : kProtagFallbacks) {
-                        if (mh == fb) {
-                            match = true;
-                            break;
-                        }
-                    }
+            bool hit = false;
+            for (uint32_t fb : kProtagFallbacks) {
+                if (m.model_hash == fb) {
+                    hit = true;
+                    break;
                 }
-                if (!match)
-                    continue;
             }
-
-            if (start_ped_locked(ped, st, cutscene.spec, false, false, false, true, true)) {
-                if (cutscene.protagonist_only)
-                    break; // Bound protagonist cutscene clone
+            if (hit && start_ped_locked(m.ped, m.state, cutscene.spec, false, false, false, true, true, false, 0.08f)) {
+                log_write(LogLevel::Info,
+                          "pose_hooks: cutscene protagonist bound (tier2a hash=0x%08X state=0x%llX)",
+                          static_cast<unsigned>(m.model_hash),
+                          static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(m.state)));
+                return;
             }
         }
+
+        // Tier 2b: Closest fresh humanoid CPed* within 8 m of the hidden gameplay player anchor
+        std::sort(matches.begin(), matches.end(), [](const StatePedMatch& a, const StatePedMatch& b) {
+            return a.dist_sq < b.dist_sq;
+        });
+        for (const auto& m : matches) {
+            if (m.ped && m.dist_sq <= 64.0f) {
+                if (start_ped_locked(m.ped, m.state, cutscene.spec, false, false, false, true, true, true, 0.08f)) {
+                    log_write(LogLevel::Info,
+                              "pose_hooks: cutscene protagonist bound (tier2b anchor dist=%.2fm hash=0x%08X state=0x%llX)",
+                              std::sqrt(m.dist_sq), static_cast<unsigned>(m.model_hash),
+                              static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(m.state)));
+                    return;
+                }
+            }
+        }
+
+        // Tier 2c: Pure CCutSceneAnimatedActor fallback (not in ped pools): bind first fresh humanoid state*
+        for (const auto& m : matches) {
+            if (!m.ped) {
+                if (start_ped_locked(nullptr, m.state, cutscene.spec, false, false, false, true, true, true, 0.08f)) {
+                    log_write(LogLevel::Info,
+                              "pose_hooks: cutscene actor bound directly via state* (tier2c state=0x%llX)",
+                              static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(m.state)));
+                    return;
+                }
+            }
+        }
+    }
+
+    int active_slot_count_locked() const noexcept {
+        int n = 0;
+        const int hi = slot_hi.load(std::memory_order_relaxed);
+        for (int i = 0; i < hi; ++i)
+            if (slots[i].cur.load(std::memory_order_relaxed))
+                ++n;
+        return n;
     }
 
     static inline std::atomic<Impl*> active_impl{nullptr};
@@ -1645,13 +2237,24 @@ void PoseHooks::stop_all() {
 }
 
 bool PoseHooks::is_ped_active(void* ped) const {
-    if (!impl_ || !is_valid_ptr(ped))
+    if (!impl_ || !impl_->runtime || !is_valid_ptr(ped))
         return false;
+    void* live_state = impl_->runtime->ped_skeleton_of(ped);
+    const double wnow = GameRuntime::wall_now_s();
     const int hi = impl_->slot_hi.load(std::memory_order_acquire);
     for (int i = 0; i < hi; ++i) {
         Active* cur = impl_->slots[i].cur.load(std::memory_order_acquire);
-        if (cur && cur->ped == ped && cur->t_stop.load(std::memory_order_relaxed) == 0.0)
-            return true;
+        if (!cur || cur->ped != ped || cur->t_stop.load(std::memory_order_relaxed) != 0.0)
+            continue;
+        if (cur->prep.load(std::memory_order_acquire) < 0)
+            return false;
+        if (cur->state == nullptr) {
+            // Brief dormant grace during 1-frame skeleton swap
+            return (wnow - cur->dormant_t) < 0.5;
+        }
+        if (is_valid_ptr(live_state) && cur->state != live_state)
+            return false;
+        return true;
     }
     return false;
 }
@@ -1695,15 +2298,48 @@ int PoseHooks::active_slot_count() const noexcept {
 }
 
 void PoseHooks::set_cutscene_broadcast(bool enabled, const ActiveClipSpec& spec,
-                                       bool protagonist_only, uint32_t player_model_hash) {
+                                       bool protagonist_only, uint32_t player_model_hash,
+                                       void* player_ped, float px, float py, float pz) {
     if (!impl_)
         return;
     std::lock_guard<std::mutex> lk(impl_->ctl_mtx);
+    const bool spec_changed = impl_->cutscene.enabled && (impl_->cutscene.spec.id != spec.id);
+    const bool switched_to_protag = impl_->cutscene.enabled && !impl_->cutscene.protagonist_only && protagonist_only;
+
     impl_->cutscene.enabled = enabled;
     impl_->cutscene.spec = spec;
     impl_->cutscene.protagonist_only = protagonist_only;
-    impl_->cutscene.player_model_hash = player_model_hash;
+    if (player_model_hash != 0) {
+        impl_->cutscene.player_model_hash = player_model_hash;
+        auto& hashes = impl_->cutscene.seen_player_hashes;
+        if (std::find(hashes.begin(), hashes.end(), player_model_hash) == hashes.end() && hashes.size() < 8)
+            hashes.push_back(player_model_hash);
+    }
+    impl_->cutscene.player_ped = player_ped;
+    impl_->cutscene.px = px;
+    impl_->cutscene.py = py;
+    impl_->cutscene.pz = pz;
     impl_->observe_enabled.store(enabled, std::memory_order_release);
+
+    if (enabled && switched_to_protag) {
+        for (int i = 1; i < kSlots; ++i) {
+            Active* cur = impl_->slots[i].cur.load(std::memory_order_acquire);
+            if (cur && cur->is_cutscene_bound)
+                impl_->stop_slot_locked(impl_->slots[i]);
+        }
+    } else if (enabled && spec_changed) {
+        // Immediately switch all already-bound cutscene actors to the newly selected dance clip!
+        const int hi = impl_->slot_hi.load(std::memory_order_relaxed);
+        for (int i = 1; i < hi; ++i) {
+            Active* cur = impl_->slots[i].cur.load(std::memory_order_acquire);
+            if (!cur || !cur->is_cutscene_bound || cur->t_stop.load(std::memory_order_relaxed) != 0.0)
+                continue;
+            if (is_valid_ptr(cur->state)) {
+                impl_->start_ped_locked(cur->ped, cur->state, spec, false, false, false, true,
+                                        true, cur->is_cutscene_fallback, 0.12f);
+            }
+        }
+    }
 }
 
 void PoseHooks::clear_cutscene_broadcast() {
@@ -1729,11 +2365,9 @@ void PoseHooks::tick(double /*dt*/) {
 
     std::lock_guard<std::mutex> lk(impl_->ctl_mtx);
 
-    if (impl_->cutscene.enabled)
-        impl_->recruit_cutscene_actors_locked();
-
     const double wnow = GameRuntime::wall_now_s();
-    int new_hi = 0;
+    const double anow = impl_->anim_now();
+
     for (int i = 0; i < kSlots; ++i) {
         Slot& sl = impl_->slots[i];
         Active* cur = sl.cur.load(std::memory_order_acquire);
@@ -1748,11 +2382,159 @@ void PoseHooks::tick(double /*dt*/) {
         // Retire finished outgoing switch clip
         Active* prev = sl.prev.load(std::memory_order_acquire);
         if (prev && cur->prep.load(std::memory_order_acquire) == 1 &&
-            Impl::compute_weight(*cur, impl_->anim_now()) >= 0.999f) {
+            Impl::compute_weight(*cur, anow) >= 0.999f) {
             if (sl.prev.compare_exchange_strong(prev, nullptr, std::memory_order_acq_rel))
                 impl_->retire_locked(prev);
         }
-        new_hi = i + 1;
+
+        const bool stopping = (cur->t_stop.load(std::memory_order_acquire) > 0.0);
+        const int prep_val = cur->prep.load(std::memory_order_acquire);
+
+        // Log slot 0 prepare & bail diagnostics once per state transition (zero per-frame spam)
+        if (i == 0) {
+            if (prep_val != 0 && !cur->logged_prep.exchange(true, std::memory_order_acq_rel)) {
+                if (prep_val == 1) {
+                    std::unique_lock<std::mutex> plk(cur->mtx, std::try_to_lock);
+                    if (plk.owns_lock()) {
+                        log_write(LogLevel::Info,
+                                  "pose_hooks: slot 0 prepared (%s: bc=%zu mapped=%d write=%zu prefix=%d grp0=%d helpers=%zu)",
+                                  cur->spec.id.c_str(), cur->skel.parent.size(), cur->rt.mapped,
+                                  cur->rt.write.size(), cur->prefix_cnt, cur->grp0_cnt, cur->arm_helpers.size());
+                    }
+                } else {
+                    log_write(LogLevel::Warn, "pose_hooks: slot 0 prepare FAILED (%s, state=0x%llX)",
+                              cur->spec.id.c_str(),
+                              static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(cur->state)));
+                }
+            }
+            const int bail_now = cur->bail.load(std::memory_order_relaxed);
+            if (bail_now != sl.dbg_bail) {
+                if (bail_now != 0 || sl.dbg_bail != 0)
+                    log_write(LogLevel::Warn, "pose_hooks: slot 0 bail %d -> %d (%s)",
+                              sl.dbg_bail, bail_now, cur->spec.id.c_str());
+                sl.dbg_bail = bail_now;
+            }
+        }
+
+        if (stopping)
+            continue;
+
+        // Maintain live skeleton binding & prefix invariance (fixes movement / weapon-sling / scene-cut drops)
+        if (cur->ped != nullptr || cur->handle.valid()) {
+            void* ped = cur->handle.valid() ? impl_->runtime->handle_to_entity(cur->handle) : cur->ped;
+            if (!is_valid_ptr(ped))
+                ped = nullptr;
+            void* st = ped ? impl_->runtime->ped_skeleton_of(ped) : nullptr;
+            if (!is_valid_ptr(st))
+                st = nullptr;
+
+            if (i == 0) {
+                const int bc_now = st ? fg_bone_count(static_cast<const uint8_t*>(st)) : 0;
+                if (bc_now != sl.dbg_bc) {
+                    if (sl.dbg_bc != 0 || bc_now == 0)
+                        log_write(LogLevel::Info, "pose_hooks: slot 0 bone count %d -> %d (%s)",
+                                  sl.dbg_bc, bc_now, cur->spec.id.c_str());
+                    sl.dbg_bc = bc_now;
+                }
+            }
+
+            const bool dormant = (cur->state == nullptr);
+            if (st != cur->state) {
+                const double dorm_max = (i == 0) ? kDormantPlayerMax : kDormantNpcMax;
+                if (!st) {
+                    if (!dormant) {
+                        auto* nb = new Active();
+                        nb->clip_ref = cur->clip_ref;
+                        nb->clip = cur->clip;
+                        nb->clip_path = cur->clip_path;
+                        nb->spec = cur->spec;
+                        nb->use_move_clip = cur->use_move_clip;
+                        nb->handle = cur->handle;
+                        nb->ped = ped;
+                        nb->state = nullptr;
+                        nb->is_player = cur->is_player;
+                        nb->is_cutscene_bound = cur->is_cutscene_bound;
+                        nb->is_cutscene_fallback = cur->is_cutscene_fallback;
+                        nb->dormant_t = wnow;
+                        nb->t_start = cur->t_start;
+                        nb->t_created = anow;
+                        nb->blend_in = 0.08f;
+                        nb->rate.store(cur->rate.load(std::memory_order_relaxed), std::memory_order_relaxed);
+                        nb->airborne.store(cur->airborne.load(std::memory_order_relaxed), std::memory_order_relaxed);
+                        nb->rate_driven = cur->rate_driven;
+                        impl_->retire_slot_locked(sl);
+                        sl.cur.store(nb, std::memory_order_release);
+                        if (i == 0)
+                            log_write(LogLevel::Info, "pose_hooks: slot 0 entered brief dormant grace");
+                    } else if ((wnow - cur->dormant_t) >= dorm_max) {
+                        impl_->retire_slot_locked(sl);
+                        if (i == 0)
+                            log_write(LogLevel::Warn, "pose_hooks: slot 0 skeleton missing for %.1fs, retiring", dorm_max);
+                    }
+                    continue;
+                }
+                // New live skeleton pointer on the same ped -> rebind immediately in-sync!
+                if (!impl_->rebind_or_rearm_slot_locked(i, sl, cur, ped, st, "skeleton rebound")) {
+                    impl_->retire_slot_locked(sl);
+                }
+                continue;
+            }
+
+            if (dormant) {
+                const double dorm_max = (i == 0) ? kDormantPlayerMax : kDormantNpcMax;
+                if ((wnow - cur->dormant_t) >= dorm_max)
+                    impl_->retire_slot_locked(sl);
+                continue;
+            }
+
+            // Same state pointer: verify prefix groups haven't changed and recover from failed prep/bail
+            bool need_rearm = (prep_val < 0);
+            if (!need_rearm && prep_val == 1) {
+                std::unique_lock<std::mutex> plk(cur->mtx, std::try_to_lock);
+                if (plk.owns_lock()) {
+                    if (!fg_check_prefix(static_cast<const uint8_t*>(st), cur->prefix_grps, cur->prefix_cnt,
+                                         cur->used_max_bone + 1, nullptr)) {
+                        need_rearm = true;
+                    }
+                }
+            }
+            if (!need_rearm && i == 0 && cur->bail.load(std::memory_order_relaxed) != 0)
+                need_rearm = true;
+
+            if (need_rearm && (wnow - sl.rearm_t) > 0.25) {
+                sl.rearm_t = wnow;
+                impl_->rebind_or_rearm_slot_locked(i, sl, cur, ped, st, "prefix/prep re-armed");
+            }
+        } else if (cur->is_cutscene_bound && cur->state != nullptr) {
+            // Pure state*-bound cutscene actor (no CPed*): retire once no longer evaluated so we never touch freed memory
+            if (!impl_->state_recently_observed(cur->state, 0.60)) {
+                impl_->retire_slot_locked(sl);
+                continue;
+            }
+            bool need_rearm = (prep_val < 0);
+            if (!need_rearm && prep_val == 1) {
+                std::unique_lock<std::mutex> plk(cur->mtx, std::try_to_lock);
+                if (plk.owns_lock()) {
+                    if (!fg_check_prefix(static_cast<const uint8_t*>(cur->state), cur->prefix_grps, cur->prefix_cnt,
+                                         cur->used_max_bone + 1, nullptr)) {
+                        need_rearm = true;
+                    }
+                }
+            }
+            if (need_rearm && (wnow - sl.rearm_t) > 0.25) {
+                sl.rearm_t = wnow;
+                impl_->rebind_or_rearm_slot_locked(i, sl, cur, nullptr, cur->state, "cutscene state re-armed");
+            }
+        }
+    }
+
+    if (impl_->cutscene.enabled)
+        impl_->recruit_cutscene_actors_locked();
+
+    int new_hi = 0;
+    for (int i = 0; i < kSlots; ++i) {
+        if (impl_->slots[i].cur.load(std::memory_order_relaxed))
+            new_hi = i + 1;
     }
     impl_->slot_hi.store(new_hi, std::memory_order_release);
 

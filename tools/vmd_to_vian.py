@@ -500,6 +500,8 @@ def convert_vmd_to_vian(
     scale_m: float = 0.085,
     arm_apose_deg: float = 36.0,
     force_leg_ik: bool = False,
+    recenter_xy_sigma_s: float = 0.0,
+    max_xy_m: float = 0.0,
 ) -> dict:
     model, tracks, max_frame = parse_vmd(vmd_bytes)
     sampler = TrackSampler(tracks)
@@ -535,7 +537,7 @@ def convert_vmd_to_vian(
                 finger_chains.append((g_name, m_name, parent_g))
                 parent_g = g_name
 
-    # First pass: compute raw frame offsets to normalize baseline standing height
+    # First pass: compute raw frame offsets and world-space bone deltas
     frame_payloads: List[Tuple[Vec3, List[Quat]]] = []
     ident: Quat = (0.0, 0.0, 0.0, 1.0)
 
@@ -543,26 +545,29 @@ def convert_vmd_to_vian(
         root_p, root_q = sampler.sample("全ての親", f)
         center_p, center_q = sampler.sample("センター", f)
         groove_p, groove_q = sampler.sample("グルーブ", f)
+        _, waist_q = sampler.sample("腰", f)
         _, lower_q = sampler.sample("下半身", f)
         _, upper_q = sampler.sample("上半身", f)
+        _, upper1_q = sampler.sample("上半身1", f)
         _, upper2_q = sampler.sample("上半身2", f)
         _, neck_q = sampler.sample("首", f)
         _, head_q = sampler.sample("頭", f)
 
         # World root / pelvis rotation & translation in MMD space
-        q_root = q_norm(q_mul(root_q, q_mul(center_q, groove_q)))
+        q_cg = q_norm(q_mul(root_q, q_mul(center_q, groove_q)))
+        q_root = q_norm(q_mul(q_cg, waist_q))
         p_center_mmd = v_add(root_p, v_add(q_rot(root_q, center_p), q_rot(q_mul(root_q, center_q), groove_p)))
         off_s = mmd_pos_to_s(p_center_mmd, scale_m)
 
-        # Lower body (Pelvis) and Upper body (Spine chain)
+        # Lower body (Pelvis) and Upper body (Spine chain: 上半身 -> optional 上半身1 -> 上半身2)
         q_pelvis = q_norm(q_mul(q_root, lower_q))
         q_spine_root = q_root
+        q_upper_comb = q_norm(q_mul(upper_q, upper1_q))
         # Split upper_q smoothly across lower spine, then upper2_q on upper chest
-        q_upper_half = q_slerp(ident, upper_q, 0.5)
-        q_spine0 = q_norm(q_mul(q_root, q_slerp(ident, upper_q, 0.25)))
-        q_spine1 = q_norm(q_mul(q_root, q_upper_half))
-        q_spine2 = q_norm(q_mul(q_root, q_slerp(ident, upper_q, 0.75)))
-        q_spine3 = q_norm(q_mul(q_root, upper_q))
+        q_spine0 = q_norm(q_mul(q_root, q_slerp(ident, q_upper_comb, 0.25)))
+        q_spine1 = q_norm(q_mul(q_root, q_slerp(ident, q_upper_comb, 0.50)))
+        q_spine2 = q_norm(q_mul(q_root, q_slerp(ident, q_upper_comb, 0.75)))
+        q_spine3 = q_norm(q_mul(q_root, q_upper_comb))
         q_spine4 = q_norm(q_mul(q_spine3, q_slerp(ident, upper2_q, 0.5)))
         q_spine5 = q_norm(q_mul(q_spine3, upper2_q))
         q_neck0 = q_norm(q_mul(q_spine5, q_slerp(ident, neck_q, 0.5)))
@@ -583,16 +588,18 @@ def convert_vmd_to_vian(
             "SKEL_Head": q_head,
         }
 
-        # Arms (Clavicle -> UpperArm -> Forearm -> Hand)
+        # Arms (Clavicle -> UpperArm -> ArmTwist -> Forearm -> HandTwist -> Hand)
         for side_g, side_m in (("L", "左"), ("R", "右")):
             _, q_clav = sampler.sample(f"{side_m}肩", f)
             _, q_arm = sampler.sample(f"{side_m}腕", f)
+            _, q_arm_tw = sampler.sample(f"{side_m}腕捩", f)
             _, q_elbow = sampler.sample(f"{side_m}ひじ", f)
+            _, q_hand_tw = sampler.sample(f"{side_m}手捩", f)
             _, q_wrist = sampler.sample(f"{side_m}手首", f)
             w_clav = q_norm(q_mul(q_spine5, q_clav))
-            w_arm = q_norm(q_mul(w_clav, q_arm))
+            w_arm = q_norm(q_mul(q_norm(q_mul(w_clav, q_arm)), q_arm_tw))
             w_elbow = q_norm(q_mul(w_arm, q_elbow))
-            w_hand = q_norm(q_mul(w_elbow, q_wrist))
+            w_hand = q_norm(q_mul(q_norm(q_mul(w_elbow, q_hand_tw)), q_wrist))
             world_mmd[f"SKEL_{side_g}_Clavicle"] = w_clav
             world_mmd[f"SKEL_{side_g}_UpperArm"] = w_arm
             world_mmd[f"SKEL_{side_g}_Forearm"] = w_elbow
@@ -632,6 +639,51 @@ def convert_vmd_to_vian(
         # Convert every bone's world delta rotation from MMD LH -> VIAN v4 S-space RH
         quats_s: List[Quat] = [mmd_quat_to_s(world_mmd[spec.gta_name]) for spec in specs]
         frame_payloads.append((off_s, quats_s))
+
+    # Optional horizontal slow-drift recentering (removes stage travel >0.75m while preserving
+    # crisp step/sway offsets and keeping vertical Z height completely intact).
+    if recenter_xy_sigma_s > 0.0 and num_frames > 1:
+        sig_f = max(1.0, recenter_xy_sigma_s * fps)
+        rad = min(num_frames - 1, max(1, int(round(3.0 * sig_f))))
+        weights = [math.exp(-0.5 * (d / sig_f) ** 2) for d in range(-rad, rad + 1)]
+        xs = [p[0][0] for p in frame_payloads]
+        ys = [p[0][1] for p in frame_payloads]
+        new_payloads: List[Tuple[Vec3, List[Quat]]] = []
+        for i in range(num_frames):
+            sx = 0.0
+            sy = 0.0
+            ws = 0.0
+            for wi, d in enumerate(range(-rad, rad + 1)):
+                j = i + d
+                if j < 0:
+                    j = 0
+                elif j >= num_frames:
+                    j = num_frames - 1
+                w = weights[wi]
+                sx += xs[j] * w
+                sy += ys[j] * w
+                ws += w
+            nx = xs[i] - sx / ws
+            ny = ys[i] - sy / ws
+            if max_xy_m > 0.0:
+                r = math.hypot(nx, ny)
+                if r > 1e-6:
+                    scale_r = (max_xy_m * math.tanh(r / max_xy_m)) / r
+                    nx *= scale_r
+                    ny *= scale_r
+            old_off, quats_s = frame_payloads[i]
+            new_payloads.append(((nx, ny, old_off[2]), quats_s))
+        frame_payloads = new_payloads
+    elif max_xy_m > 0.0:
+        new_payloads = []
+        for (ox, oy, oz), quats_s in frame_payloads:
+            r = math.hypot(ox, oy)
+            if r > 1e-6:
+                scale_r = (max_xy_m * math.tanh(r / max_xy_m)) / r
+                ox *= scale_r
+                oy *= scale_r
+            new_payloads.append(((ox, oy, oz), quats_s))
+        frame_payloads = new_payloads
 
     # Write VIAN v4 binary file
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -695,6 +747,18 @@ def main() -> int:
     parser.add_argument("--scale-m", type=float, default=0.085, help="Metres per MMD unit (default: 0.085)")
     parser.add_argument("--arm-apose-deg", type=float, default=36.0, help="MMD rest arm angle below horizontal")
     parser.add_argument("--force-leg-ik", action="store_true")
+    parser.add_argument(
+        "--recenter-xy-sigma",
+        type=float,
+        default=0.0,
+        help="Gaussian low-pass sigma (seconds) to remove slow horizontal stage drift (0 = off)",
+    )
+    parser.add_argument(
+        "--max-xy",
+        type=float,
+        default=0.0,
+        help="Smooth radial tanh cap (metres) for horizontal root offset (0 = off)",
+    )
     args = parser.parse_args()
 
     if args.input.suffix.lower() == ".zip":
@@ -717,6 +781,8 @@ def main() -> int:
         scale_m=args.scale_m,
         arm_apose_deg=args.arm_apose_deg,
         force_leg_ik=args.force_leg_ik,
+        recenter_xy_sigma_s=args.recenter_xy_sigma,
+        max_xy_m=args.max_xy,
     )
     print(f"[OK] Converted {args.input.name} -> {args.output} ({info})")
     return 0

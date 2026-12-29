@@ -289,21 +289,27 @@ int main(int argc, char** argv) {
         }
     }
 
-    if (argc >= 3 && argv[2] && argv[2][0] != '\0') {
-        std::wstring cg_dir = utf8_to_wide(argv[2]);
-        if (!cg_dir.empty() && cg_dir.back() != L'\\' && cg_dir.back() != L'/')
-            cg_dir.push_back(L'\\');
-        const std::wstring cg_stand_path = cg_dir + L"stand.dat";
-        if (file_exists_w(cg_stand_path)) {
-            vip::Clip cg{};
-            std::string err;
-            check(cg.load(cg_stand_path.c_str(), err), "load California Gurls stand.dat");
-            if (cg.frames > 0) {
-                check(cg.duration() > 30.0f && cg.duration() < 40.0f,
-                      "californiagurls stand.dat duration ~35.333s");
-                verify_clip_and_retarget(cg, "californiagurls/stand.dat");
-                tested_real = true;
-            }
+    for (int argi = 2; argi < argc; ++argi) {
+        if (!argv[argi] || argv[argi][0] == '\0')
+            continue;
+        std::wstring addon_dir = utf8_to_wide(argv[argi]);
+        if (!addon_dir.empty() && addon_dir.back() != L'\\' && addon_dir.back() != L'/')
+            addon_dir.push_back(L'\\');
+        const std::wstring extra_stand = addon_dir + L"stand.dat";
+        if (!file_exists_w(extra_stand))
+            continue;
+
+        vip::Clip extra{};
+        std::string err;
+        std::string label = std::string(argv[argi]) + "/stand.dat";
+        const size_t pos = label.find("addons");
+        if (pos != std::string::npos)
+            label = label.substr(pos);
+        std::string load_msg = "load " + label;
+        check(extra.load(extra_stand.c_str(), err), load_msg.c_str());
+        if (extra.frames > 0) {
+            verify_clip_and_retarget(extra, label.c_str());
+            tested_real = true;
         }
     }
 

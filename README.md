@@ -13,18 +13,18 @@ Standalone, **no-VISE / no-Kerosene / no-ViceHook** native dance mod-pack for **
 - **零外部框架依赖（No VISE / No Kerosene / No ViceHook）**
   - 单文件原生 DLL (`mods/vi_dance_core.dll`)，直接落盘到端口 `mods/` 目录，适配所有原生加载 `mods/*.dll` 的主流 PC 端口（VODKA、Vodka Continued/Legacy、Tequila、LarpCity、Larp-More-Better、Darner、Clancy、Larp-D、Suspect 等）。
   - 静态链接 MinGW 运行库，零外部 DLL 依赖；启动时通过 PE CodeView PDB (`game_*_master.pdb`) 与 1.0.2.1 字节签名自动定位游戏镜像，如检测到同进程已加载 `vi-emotes-pose.asi` / `VIEmotes.asi` 会安全避让避免双重 Hook。
-- **8 个热键动作插槽（默认 `Ctrl+F1` ~ `Ctrl+F8`，均可改为单键或任意组合键）**
-  - 默认 `Ctrl+F1` 绑定 **江南 Style**（支持原地跳 + 边走/跑/跳边播放动画，并可无缝切换 `move.dat`）；`Ctrl+F2` 自动绑定 **加州女孩（California Gurls / 十三号星期五魔性舞）** Addon。
-  - 所有 8 个插槽热键（`slot1_key`~`slot8_key`）与 NPC 联动键（`npc_toggle`）均可配置为**单按键**（如 `F6`、`G`、`NumPad1`）或 **Ctrl/Alt/Shift 组合键**，格式 100% 兼容 Launcher VI 的 Mod 菜单快捷键录制器（内置 `community.vi-gangnamstyle.vi-menu.json`）。
+- **8 个热键动作插槽（默认 `Ctrl+1` ~ `Ctrl+8`，均可改为单键或任意组合键）**
+  - 默认 `Ctrl+1` 绑定 **江南 Style**（支持原地跳 + 边走/跑/跳边播放动画，并可无缝切换 `move.dat`）；`Ctrl+2` 自动绑定 **加州女孩（California Gurls / 十三号星期五魔性舞）**；`Ctrl+3` 自动绑定 **Specialist（女神异闻录4 无尽版）**；`Ctrl+4` 自动绑定 **酒醉的蝴蝶** Addon。
+  - 所有 8 个插槽热键（`slot1_key`~`slot8_key`）与 NPC 联动键（`npc_toggle`，默认 `Ctrl+9`）均可配置为**单按键**（如 `F6`、`G`、`NumPad1`）或 **Ctrl/Alt/Shift 组合键**，格式 100% 兼容 Launcher VI 的 Mod 菜单快捷键录制器（内置 `community.vi-gangnamstyle.vi-menu.json`）。
   - 再次按同一插槽键停止；按另一插槽键无缝切舞；空插槽自动忽略。
 - **支持边跑 / 走 / 跳边播放动画（可配置）**
   - `[gameplay] allow_move_while_dancing=true`（默认开启）：步行、奔跑、冲刺与跳跃都不会打断跳舞，腾空时自动关闭 Foot IK 防止脚部拉扯；`allow_walk_switch` 控制移动时是否切换 `move.dat`；`limit_move_speed` 控制是否限制为动作节拍步速（默认 `false`，保持原生移动与跳跃速度）。
-- **一键 NPC 联动 (`F9`，可在 `config.ini` 自定义)**
-  - 按 `F9` 开关「附近 NPC 跟随跳舞」模式，附带轻量提示音。
+- **一键 NPC 联动 (`Ctrl+9`，可在 `config.ini` / 启动器菜单自定义)**
+  - 按 `Ctrl+9` 开关「附近 NPC 跟随跳舞」模式，附带轻量提示音。
   - 自由漫游时自动招募半径内（默认 `45 m`，上限 `64` 人）的附近行人同步共舞，并在行人倒地/被撞击/死亡时自动释放，避免穿模或空气墙。
 - **剧情过场全程可用（主角 / 全体双模式）**
   - 覆写管线直接工作在 RAGE 骨骼求值层（`crmtMotionTree::Evaluate` → `cloth_job` → `eval_pose` / `fast_pose_job`），**不打断剧情任务脚本与镜头，不会导致剧情软锁**。
-  - 剧情中 `F9` 关闭 = 仅主角跳（自动兼容过场克隆主角模型）；`F9` 开启 = 过场内所有人形角色全体齐跳！
+  - 剧情中 `Ctrl+9` 关闭 = 仅主角跳（自动追踪镜头切换、骨骼重绑与过场克隆主角模型）；`Ctrl+9` 开启 = 过场内所有人形角色全体齐跳！
 - **暂停同步音频与两代轮转日志**
   - XAudio2 异步无缝循环播放 `loop.wav`，监听游戏内存暂停标志，打开暂停菜单时音乐与骨骼动画同步冻结，返回游戏瞬间精准恢复。
   - 每次启动自动将上一次日志轮转为 `vi_dance.prev.log`，严格只保留**本次启动 (`vi_dance.log`)** 与**上次启动 (`vi_dance.prev.log`)** 两份日志，不会无限膨胀磁盘。
@@ -37,8 +37,8 @@ Standalone, **no-VISE / no-Kerosene / no-ViceHook** native dance mod-pack for **
 
 | 按键 | 功能 |
 | --- | --- |
-| `Ctrl + F1` ~ `Ctrl + F8` | 播放 / 切换 / 停止对应槽位的舞蹈动作（默认 `Ctrl + F1` = 江南 Style） |
-| `F9` | 切换附近 NPC / 剧情全体是否跟随跳舞（可在 `config.ini` 修改） |
+| `Ctrl + 1` ~ `Ctrl + 8` | 播放 / 切换 / 停止对应槽位的舞蹈动作（默认 `Ctrl + 1` 江南 Style、`Ctrl + 2` 加州女孩、`Ctrl + 3` Specialist、`Ctrl + 4` 酒醉的蝴蝶） |
+| `Ctrl + 9` | 切换附近 NPC / 剧情全体是否跟随跳舞（可在 `config.ini` 或启动器菜单修改） |
 
 ---
 
@@ -59,7 +59,17 @@ Standalone, **no-VISE / no-Kerosene / no-ViceHook** native dance mod-pack for **
         │   ├── move.dat
         │   ├── loop.wav
         │   └── icon.png
-        └── californiagurls/                        # Addon 组件 (02_californiagurls.zip, 纯数据)
+        ├── californiagurls/                        # Addon 组件 (02_californiagurls.zip, 纯数据)
+        │   ├── emote.json
+        │   ├── stand.dat
+        │   ├── loop.wav
+        │   └── icon.png
+        ├── specialist/                             # Addon 组件 (03_specialist.zip, 纯数据)
+        │   ├── emote.json
+        │   ├── stand.dat
+        │   ├── loop.wav
+        │   └── icon.png
+        └── drunkenbutterfly/                       # Addon 组件 (04_drunkenbutterfly.zip, 纯数据)
             ├── emote.json
             ├── stand.dat
             ├── loop.wav
@@ -67,7 +77,7 @@ Standalone, **no-VISE / no-Kerosene / no-ViceHook** native dance mod-pack for **
 ```
 
 ### 如何制作新舞蹈 Addon 扩展包
-无需重新编译 `vi_dance_core.dll`！在 `mods/vi_dance/addons/<your_dance_id>/` 下放入 `emote.json`、`stand.dat`（可选 `move.dat`、`loop.wav`、`icon.png`）即可被核心自动扫描并分配到 `Ctrl+F1~F8` 插槽。
+无需重新编译 `vi_dance_core.dll`！在 `mods/vi_dance/addons/<your_dance_id>/` 下放入 `emote.json`、`stand.dat`（可选 `move.dat`、`loop.wav`、`icon.png`）即可被核心自动扫描并分配到 `Ctrl+1~8` 插槽。
 
 仓库还内置了通用 MMD `.vmd` → VIAN v4 `.dat` 转换工具（支持贝塞尔曲线插值、烘焙 FK 与自动 2-bone 腿部 IK）：
 ```powershell

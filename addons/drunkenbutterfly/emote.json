@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "drunkenbutterfly",
+  "version": "1.0.0",
+  "author": "兰若_Ruo / YunxiRamito",
+  "titles": {
+    "zh-CN": "酒醉的蝴蝶",
+    "zh-TW": "酒醉的蝴蝶",
+    "en": "Drunken Butterfly (酒醉的蝴蝶)",
+    "ja": "酔いしれた蝶（酒醉的蝴蝶）"
+  },
+  "intro_s": 0.0,
+  "loop_s": 86.233,
+  "loops": true,
+  "walk": false,
+  "move_speed": 1.0,
+  "forward_only": true,
+  "default_slot": 4,
+  "files": {
+    "stand": "stand.dat",
+    "move": "",
+    "loop_audio": "loop.wav",
+    "intro_audio": "",
+    "icon": "icon.png"
+  }
+}

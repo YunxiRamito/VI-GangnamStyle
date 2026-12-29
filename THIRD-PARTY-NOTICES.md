@@ -74,7 +74,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
-## 4. California Gurls (Friday the 13th Meme Dance) Addon Assets
+## 3. California Gurls (Friday the 13th Meme Dance) Addon Assets
 
 - **Original Motion**: IllFonic (*Friday the 13th: The Game*)
 - **Music**: Katy Perry — *California Gurls*
@@ -83,7 +83,23 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
-## 5. Reverse-Engineering References
+## 4. Specialist (Never End ver.) Addon Assets
+
+- **Original Animation & Music**: Atlus (*Persona 4: Dancing All Night* — *Specialist*)
+- **MMD Motion Convert**: MrPolarBear
+- **Facials, IK Motion & Camera**: Seto
+- **Usage Terms**: Non-commercial fan mod use only; not for R-18 works or slandering any person or company.
+
+---
+
+## 5. 酒醉的蝴蝶 (Drunken Butterfly) Addon Assets
+
+- **Original Motion / Facials / Camera**: 【动作 / 表情 / 镜头】**兰若_Ruo**（配布视频：https://www.bilibili.com/video/BV1wC4y1h7fs ）
+- **Usage Terms**: Retargeted and converted into GTA VI VIAN v4 format (no redistribution of original unmodified `.vmd`); non-commercial, non-R-18 fan mod use only per the author's terms.
+
+---
+
+## 6. Reverse-Engineering References
 
 - **VISE** (`letilav0/VISE`, MIT License) — GTA VI 1.0.2.1 entity pool & native ABI documentation.
 - **ViceHook** (`0x000NULL/vicehook`, MIT License) — Port-agnostic PE CodeView PDB game image identification & native RVA tables.

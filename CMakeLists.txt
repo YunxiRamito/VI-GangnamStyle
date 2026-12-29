@@ -89,4 +89,6 @@ if(MINGW)
 endif()
 add_test(NAME pose_core COMMAND test_pose_core
     "${CMAKE_SOURCE_DIR}/addons/gangnamstyle/assets"
-    "${CMAKE_SOURCE_DIR}/addons/californiagurls/assets")
+    "${CMAKE_SOURCE_DIR}/addons/californiagurls/assets"
+    "${CMAKE_SOURCE_DIR}/addons/specialist/assets"
+    "${CMAKE_SOURCE_DIR}/addons/drunkenbutterfly/assets")

@@ -728,4 +728,120 @@ void GameRuntime::scan_nearby_peds(void* player_ped, float cx, float cy, float c
     }
 }
 
+void GameRuntime::collect_all_peds(void* player_ped, float cx, float cy, float cz,
+                                   std::vector<void*>& out_peds) const {
+    out_peds.clear();
+    if (!impl_ || !impl_->base)
+        return;
+
+    const uintptr_t base = impl_->base;
+    auto push_unique = [&](void* p) {
+        if (!is_valid_ptr(p))
+            return;
+        if (std::find(out_peds.begin(), out_peds.end(), p) == out_peds.end())
+            out_peds.push_back(p);
+    };
+
+    if (is_valid_ptr(player_ped))
+        push_unique(player_ped);
+
+    // Source 1: Spatial ped grid (wide 120m radius around player/cutscene origin)
+    if (impl_->ped_grid_ready && impl_->query_ped_grid) {
+        void* gpeds[512]{};
+        int count = 0;
+        auto qfn = impl_->query_ped_grid;
+        guarded_exec([&]() noexcept {
+            void* grid = *reinterpret_cast<void* const*>(base + kPedSpatialGridPtrRva);
+            if (!is_valid_ptr(grid))
+                return;
+            alignas(16) float center[4] = {cx, cy, cz, 0.0f};
+            alignas(16) GridHit hits[512]{};
+            int n = qfn(grid, center, 120.0f, hits, 512, 0);
+            if (n <= 0)
+                return;
+            if (n > 512)
+                n = 512;
+            for (int i = 0; i < n; ++i) {
+                const uint8_t* node = hits[i].node;
+                if (!is_valid_ptr(node))
+                    continue;
+                const uint64_t raw = *reinterpret_cast<const uint64_t*>(node - 0x20);
+                void* ped = reinterpret_cast<void*>(raw & ~0xFull);
+                if (is_valid_ptr(ped))
+                    gpeds[count++] = ped;
+            }
+        });
+        for (int i = 0; i < count; ++i)
+            push_unique(gpeds[i]);
+    }
+
+    // Source 2: Entity pool via g_EntityPools[32] (same pool as player_ped)
+    if (impl_->entity_pools_ready && is_valid_ptr(player_ped)) {
+        void* ppeds[1024]{};
+        int count = 0;
+        guarded_exec([&]() noexcept {
+            const uint32_t player_id = *reinterpret_cast<const uint32_t*>(static_cast<const uint8_t*>(player_ped) + 0x9C);
+            const uint32_t player_slot = player_id & 0x1FFFFu;
+            const uint32_t pool_idx = (player_id >> 17) & 0x1Fu;
+            const uint8_t* const* pools = reinterpret_cast<const uint8_t* const*>(base + kEntityPoolsRva);
+            const uint8_t* pool = pools[pool_idx];
+            if (!is_valid_ptr(pool))
+                return;
+            const uint8_t* storage = *reinterpret_cast<const uint8_t* const*>(pool + 0x00);
+            const uint32_t elem_size = *reinterpret_cast<const uint32_t*>(pool + 0x08);
+            const uint32_t cap = *reinterpret_cast<const uint32_t*>(pool + 0x0C);
+            const uint32_t* flags = *reinterpret_cast<const uint32_t* const*>(pool + 0x28);
+            const uint32_t alive_mask = *reinterpret_cast<const uint32_t*>(pool + 0x30);
+            if (!is_valid_ptr(storage) || !is_valid_ptr(flags) || elem_size < 0x100u || elem_size > 65536u ||
+                cap == 0 || cap > 4096u || player_slot >= cap)
+                return;
+            if (storage + static_cast<size_t>(player_slot) * elem_size != static_cast<const uint8_t*>(player_ped))
+                return;
+            for (uint32_t i = 0; i < cap && count < 1024; ++i) {
+                const uint32_t fl = flags[i];
+                if ((fl & alive_mask) != alive_mask)
+                    continue;
+                const uint8_t* ped = storage + static_cast<size_t>(i) * elem_size;
+                const uint32_t eid = *reinterpret_cast<const uint32_t*>(ped + 0x9C);
+                if ((eid & 0x1FFFFu) != i || ((eid >> 17) & 0x1Fu) != pool_idx)
+                    continue;
+                if ((eid >> 22) != ((fl >> 17) & 0x3FFu))
+                    continue;
+                ppeds[count++] = const_cast<uint8_t*>(ped);
+            }
+        });
+        for (int i = 0; i < count; ++i)
+            push_unique(ppeds[i]);
+    }
+
+    // Source 3: Direct fwPool via kPedPoolPtrRva (up to 1024 live peds)
+    {
+        void* fpeds[1024]{};
+        int count = 0;
+        guarded_exec([&]() noexcept {
+            const uint8_t* pool = *reinterpret_cast<const uint8_t* const*>(base + kPedPoolPtrRva);
+            if (!is_valid_ptr(pool))
+                return;
+            const uint8_t* storage = *reinterpret_cast<const uint8_t* const*>(pool + 0x00);
+            const uint32_t stride = *reinterpret_cast<const uint32_t*>(pool + 0x08);
+            const uint32_t cap = *reinterpret_cast<const uint32_t*>(pool + 0x0C);
+            const uint32_t* slots = *reinterpret_cast<const uint32_t* const*>(pool + 0x28);
+            const uint32_t mask = *reinterpret_cast<const uint32_t*>(pool + 0x30);
+            if (!is_valid_ptr(storage) || !is_valid_ptr(slots) || stride < 0x100u || stride > 65536u ||
+                cap == 0 || cap > 8192u || mask == 0)
+                return;
+            for (uint32_t i = 0; i < cap && count < 1024; ++i) {
+                if ((slots[i] & mask) != mask)
+                    continue;
+                const uint8_t* ent = storage + static_cast<size_t>(i) * stride;
+                if (ent[0x30] != 3u)
+                    continue;
+                fpeds[count++] = const_cast<uint8_t*>(ent);
+            }
+        });
+        for (int i = 0; i < count; ++i)
+            push_unique(fpeds[i]);
+    }
+}
+
 } // namespace vidance

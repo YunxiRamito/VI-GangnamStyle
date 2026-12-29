@@ -52,13 +52,16 @@ public:
     int active_slot_count() const noexcept;
 
     // Cutscene broadcast mode:
-    // - When `protagonist_only == false` (F9 NPC mode ON during cutscene): automatically binds and
-    //   dances EVERY humanoid pose_state observed in eval_pose / expr_job / fast_pose_job.
-    // - When `protagonist_only == true` (F9 NPC mode OFF during cutscene): if the gameplay player's
-    //   pose_state hasn't been evaluated for >0.25s, automatically binds the humanoid cutscene actor
-    //   matching `player_model_hash` (or known Jason/Lucia cutscene fallback).
+    // - When `protagonist_only == false` (Ctrl+9 NPC mode ON during cutscene): automatically binds
+    //   and dances EVERY humanoid pose_state observed in eval_pose / expr_job / fast_pose_job
+    //   (via ped pools OR direct state* bone-table lookup for pure cutscene actors).
+    // - When `protagonist_only == true` (Ctrl+9 NPC mode OFF during cutscene): binds matching
+    //   protagonist cutscene clones across scene cuts, with anchor-proximity & state* fallback if
+    //   gameplay player's pose_state stops evaluating (>0.10s).
     void set_cutscene_broadcast(bool enabled, const ActiveClipSpec& spec,
-                                bool protagonist_only, uint32_t player_model_hash);
+                                bool protagonist_only, uint32_t player_model_hash,
+                                void* player_ped = nullptr,
+                                float px = 0.0f, float py = 0.0f, float pz = 0.0f);
     void clear_cutscene_broadcast();
 
     // Wall-clock timestamp when player's gameplay pose_state was last evaluated by eval_pose.

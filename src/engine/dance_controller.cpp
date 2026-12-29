@@ -71,7 +71,9 @@ struct DanceController::Impl {
     const EmoteAddon* active_addon = nullptr;
     bool using_move_clip = false;
     bool was_in_cutscene = false;
+    double cutscene_grace_s = 0.0;
     bool last_paused = false;
+    bool last_airborne = false;
 
     double npc_scan_accum = 0.0;
     bool has_prev_pos = false;
@@ -83,6 +85,7 @@ struct DanceController::Impl {
     void stop_current_dance() {
         active_addon = nullptr;
         using_move_clip = false;
+        last_airborne = false;
         has_prev_pos = false;
         move_hysteresis_s = 0.0;
         hotkeys.set_active_slot(-1);
@@ -111,14 +114,14 @@ struct DanceController::Impl {
         }
     }
 
-    void start_slot(int slot_idx, const PlayerSnapshot& snap) {
+    void start_slot(int slot_idx, const PlayerSnapshot& snap, bool effective_cutscene) {
         if (slot_idx < 0 || slot_idx >= kSlotCount)
             return;
         const EmoteAddon* addon = resolved.slot_addons[static_cast<size_t>(slot_idx)];
         if (!addon || !addon->valid())
             return;
 
-        if (snap.in_cutscene && !cfg.allow_in_cutscene) {
+        if (effective_cutscene && !cfg.allow_in_cutscene) {
             hotkeys.set_active_slot(-1);
             return;
         }
@@ -126,6 +129,7 @@ struct DanceController::Impl {
         const bool same_switch = (active_addon != nullptr);
         active_addon = addon;
         using_move_clip = false;
+        last_airborne = false;
         has_prev_pos = false;
         move_hysteresis_s = 0.0;
 
@@ -133,6 +137,7 @@ struct DanceController::Impl {
 
         if (snap.valid && snap.ped) {
             pose.start_ped(snap.ped, spec, true, false, false, false);
+            pose.set_ped_airborne(snap.ped, false);
         }
 
         if (cfg.music_enabled && (!addon->intro_wav_path.empty() || !addon->loop_wav_path.empty())) {
@@ -143,8 +148,9 @@ struct DanceController::Impl {
             music.stop();
         }
 
-        if (snap.in_cutscene) {
-            pose.set_cutscene_broadcast(true, spec, !hotkeys.npc_mode(), snap.model_hash);
+        if (effective_cutscene) {
+            pose.set_cutscene_broadcast(true, spec, !hotkeys.npc_mode(), snap.model_hash,
+                                        snap.ped, snap.x, snap.y, snap.z);
         } else {
             pose.clear_cutscene_broadcast();
             if (hotkeys.npc_mode()) {
@@ -154,8 +160,11 @@ struct DanceController::Impl {
             }
         }
 
-        log_write(LogLevel::Info, "dance_controller: started slot %d (%s, cutscene=%d, npc_mode=%d)",
-                  slot_idx + 1, addon->id.c_str(), snap.in_cutscene ? 1 : 0, hotkeys.npc_mode() ? 1 : 0);
+        log_write(LogLevel::Info,
+                  "dance_controller: started slot %d (%s, cutscene=%d, npc_mode=%d, ped=0x%llX, hash=0x%08X)",
+                  slot_idx + 1, addon->id.c_str(), effective_cutscene ? 1 : 0, hotkeys.npc_mode() ? 1 : 0,
+                  static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(snap.ped)),
+                  static_cast<unsigned>(snap.model_hash));
     }
 };
 
@@ -265,7 +274,15 @@ void DanceController::tick(double dt) {
     // treat as cutscene fallback so protagonist/all-cast skeleton capture still activates.
     const bool script_stalled_cutscene = !paused && snap.valid &&
         (GameRuntime::wall_now_s() - snap.last_script_tick_s) > 0.35;
-    const bool effective_cutscene = snap.in_cutscene || script_stalled_cutscene;
+    const bool raw_cutscene = snap.in_cutscene || script_stalled_cutscene;
+    // Hold cutscene mode across brief 1-5 frame ANIMSCENE flickers during shot/scene cuts
+    // so cutscene-bound actors are never dropped mid-transition.
+    if (raw_cutscene) {
+        impl_->cutscene_grace_s = 0.45;
+    } else if (!paused && impl_->cutscene_grace_s > 0.0) {
+        impl_->cutscene_grace_s = std::max(0.0, impl_->cutscene_grace_s - dt);
+    }
+    const bool effective_cutscene = raw_cutscene || (impl_->cutscene_grace_s > 0.0);
 
     // 2. Poll configurable single-key / combo hotkeys (slot 1..8 + NPC/cutscene-all toggle)
     const HotkeyInput input = poll_win32_hotkeys(impl_->cfg.slot_keys, impl_->cfg.npc_toggle_key, true);
@@ -281,7 +298,8 @@ void DanceController::tick(double dt) {
             if (effective_cutscene && impl_->cfg.allow_in_cutscene) {
                 if (!ev.npc_mode_now)
                     impl_->pose.stop_all_npcs();
-                impl_->pose.set_cutscene_broadcast(true, spec, !ev.npc_mode_now, snap.model_hash);
+                impl_->pose.set_cutscene_broadcast(true, spec, !ev.npc_mode_now, snap.model_hash,
+                                                   snap.ped, snap.x, snap.y, snap.z);
             } else {
                 if (ev.npc_mode_now)
                     impl_->recruit_nearby_npcs(snap);
@@ -295,25 +313,51 @@ void DanceController::tick(double dt) {
         log_write(LogLevel::Info, "dance_controller: stopping dance");
         impl_->stop_current_dance();
     } else if (ev.start_or_switch) {
-        impl_->start_slot(ev.target_slot, snap);
+        impl_->start_slot(ev.target_slot, snap, effective_cutscene);
     }
 
     // 3. Active dance maintenance (cutscene transitions, walk/stand switching, NPC recruitment)
     if (impl_->active_addon) {
         const ActiveClipSpec spec = make_clip_spec(*impl_->active_addon);
 
+        if (effective_cutscene != impl_->was_in_cutscene) {
+            log_write(LogLevel::Info,
+                      "dance_controller: cutscene %d -> %d (ped=0x%llX state=0x%llX hash=0x%08X)",
+                      impl_->was_in_cutscene ? 1 : 0, effective_cutscene ? 1 : 0,
+                      static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(snap.ped)),
+                      static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(snap.pose_state)),
+                      static_cast<unsigned>(snap.model_hash));
+        }
+
         if (effective_cutscene) {
             if (impl_->cfg.allow_in_cutscene) {
                 impl_->runtime.set_walk_speed_override(false, 1.0f);
-                impl_->pose.set_cutscene_broadcast(true, spec, !impl_->hotkeys.npc_mode(), snap.model_hash);
+                // Keep slot 0 continuously rebound to live PLAYER_PED_ID & its live pose_state
+                // across scene cuts and Jason<->Lucia switches inside cutscenes!
+                if (snap.valid && snap.ped && !impl_->pose.is_ped_active(snap.ped)) {
+                    log_write(LogLevel::Info,
+                              "dance_controller: rebinding slot 0 during cutscene (ped=0x%llX state=0x%llX)",
+                              static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(snap.ped)),
+                              static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(snap.pose_state)));
+                    impl_->pose.start_ped(snap.ped, spec, true, false, true, false);
+                    impl_->pose.set_ped_airborne(snap.ped, false);
+                }
+                impl_->pose.set_cutscene_broadcast(true, spec, !impl_->hotkeys.npc_mode(), snap.model_hash,
+                                                   snap.ped, snap.x, snap.y, snap.z);
             } else {
                 impl_->stop_current_dance();
             }
         } else {
             if (impl_->was_in_cutscene) {
                 impl_->pose.clear_cutscene_broadcast();
+                impl_->has_prev_pos = false;
+                impl_->move_hysteresis_s = 0.0;
                 if (snap.valid && snap.ped && !impl_->pose.is_ped_active(snap.ped)) {
-                    impl_->pose.start_ped(snap.ped, spec, true, false, true, false);
+                    log_write(LogLevel::Info,
+                              "dance_controller: rebinding slot 0 after cutscene exit (ped=0x%llX state=0x%llX)",
+                              static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(snap.ped)),
+                              static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(snap.pose_state)));
+                    impl_->pose.start_ped(snap.ped, spec, true, impl_->using_move_clip, true, false);
                 }
             }
 
@@ -323,8 +367,13 @@ void DanceController::tick(double dt) {
                           snap.is_dead ? 1 : 0, snap.is_ragdoll ? 1 : 0, snap.in_vehicle ? 1 : 0);
                 impl_->stop_current_dance();
             } else if (snap.valid && snap.ped) {
-                // Rebind smoothly if the player ped pointer swapped (e.g., Jason <-> Lucia switch)
+                // Rebind smoothly if the player ped pointer or skeleton state swapped
                 if (!impl_->pose.is_ped_active(snap.ped)) {
+                    log_write(LogLevel::Info,
+                              "dance_controller: rebinding slot 0 in gameplay (ped=0x%llX state=0x%llX move=%d)",
+                              static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(snap.ped)),
+                              static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(snap.pose_state)),
+                              impl_->using_move_clip ? 1 : 0);
                     impl_->pose.start_ped(snap.ped, spec, true, impl_->using_move_clip, true, false);
                 }
                 float h_speed = 0.0f;
@@ -346,6 +395,7 @@ void DanceController::tick(double dt) {
 
                 // Disable Foot IK ground pinning whenever jumping / airborne so feet never stretch down
                 impl_->pose.set_ped_airborne(snap.ped, is_airborne);
+                impl_->last_airborne = is_airborne;
 
                 if (!impl_->cfg.allow_move_while_dancing) {
                     impl_->runtime.set_walk_speed_override(false, 1.0f);

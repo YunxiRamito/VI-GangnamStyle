@@ -219,7 +219,7 @@
             "en": "Toggle nearby NPC / cutscene cast dance",
             "ja": "付近の NPC・カットシーン全員の同期切替"
           },
-          "default": "F9",
+          "default": "Ctrl+9",
           "binding": {
             "format": "ini",
             "file": "mods/vi_dance/config.ini",
@@ -236,7 +236,7 @@
             "en": "Emote Slot 1 (Gangnam Style)",
             "ja": "エモートスロット 1（江南スタイル）"
           },
-          "default": "Ctrl+F1",
+          "default": "Ctrl+1",
           "binding": {
             "format": "ini",
             "file": "mods/vi_dance/config.ini",
@@ -253,7 +253,7 @@
             "en": "Emote Slot 2 (California Gurls)",
             "ja": "エモートスロット 2（カリフォルニア・ガールズ）"
           },
-          "default": "Ctrl+F2",
+          "default": "Ctrl+2",
           "binding": {
             "format": "ini",
             "file": "mods/vi_dance/config.ini",
@@ -265,12 +265,12 @@
           "key": "slot3_key",
           "type": "hotkey",
           "label": {
-            "zh-CN": "动作插槽 3",
-            "zh-Hant": "動作插槽 3",
-            "en": "Emote Slot 3",
-            "ja": "エモートスロット 3"
+            "zh-CN": "动作插槽 3（默认 Specialist）",
+            "zh-Hant": "動作插槽 3（預設 Specialist）",
+            "en": "Emote Slot 3 (Specialist)",
+            "ja": "エモートスロット 3（Specialist）"
           },
-          "default": "Ctrl+F3",
+          "default": "Ctrl+3",
           "binding": {
             "format": "ini",
             "file": "mods/vi_dance/config.ini",
@@ -282,12 +282,12 @@
           "key": "slot4_key",
           "type": "hotkey",
           "label": {
-            "zh-CN": "动作插槽 4",
-            "zh-Hant": "動作插槽 4",
-            "en": "Emote Slot 4",
-            "ja": "エモートスロット 4"
+            "zh-CN": "动作插槽 4（默认酒醉的蝴蝶）",
+            "zh-Hant": "動作插槽 4（預設酒醉的蝴蝶）",
+            "en": "Emote Slot 4 (Drunken Butterfly)",
+            "ja": "エモートスロット 4（酔いしれた蝶）"
           },
-          "default": "Ctrl+F4",
+          "default": "Ctrl+4",
           "binding": {
             "format": "ini",
             "file": "mods/vi_dance/config.ini",
@@ -304,7 +304,7 @@
             "en": "Emote Slot 5",
             "ja": "エモートスロット 5"
           },
-          "default": "Ctrl+F5",
+          "default": "Ctrl+5",
           "binding": {
             "format": "ini",
             "file": "mods/vi_dance/config.ini",
@@ -321,7 +321,7 @@
             "en": "Emote Slot 6",
             "ja": "エモートスロット 6"
           },
-          "default": "Ctrl+F6",
+          "default": "Ctrl+6",
           "binding": {
             "format": "ini",
             "file": "mods/vi_dance/config.ini",
@@ -338,7 +338,7 @@
             "en": "Emote Slot 7",
             "ja": "エモートスロット 7"
           },
-          "default": "Ctrl+F7",
+          "default": "Ctrl+7",
           "binding": {
             "format": "ini",
             "file": "mods/vi_dance/config.ini",
@@ -355,7 +355,7 @@
             "en": "Emote Slot 8",
             "ja": "エモートスロット 8"
           },
-          "default": "Ctrl+F8",
+          "default": "Ctrl+8",
           "binding": {
             "format": "ini",
             "file": "mods/vi_dance/config.ini",

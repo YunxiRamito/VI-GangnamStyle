@@ -85,10 +85,15 @@ class TestModpackSchema(unittest.TestCase):
         self.assertTrue((self.dist_dir / "01_gangnamstyle.zip").is_file())
         self.assertTrue((self.dist_dir / "previews" / "gangnamstyle.png").is_file())
 
-        has_cg = (REPO_ROOT / "addons" / "californiagurls" / "assets" / "stand.dat").is_file()
-        if has_cg:
-            self.assertTrue((self.dist_dir / "02_californiagurls.zip").is_file())
-            self.assertTrue((self.dist_dir / "previews" / "californiagurls.png").is_file())
+        optional_addons = ("californiagurls", "specialist", "drunkenbutterfly")
+        present_optional = [
+            name
+            for name in optional_addons
+            if (REPO_ROOT / "addons" / name / "assets" / "stand.dat").is_file()
+        ]
+        for idx, name in enumerate(present_optional, start=2):
+            self.assertTrue((self.dist_dir / f"{idx:02d}_{name}.zip").is_file())
+            self.assertTrue((self.dist_dir / "previews" / f"{name}.png").is_file())
 
         has_validator = (
             verify_modpack.DEFAULT_VALIDATOR_JS is not None
@@ -108,7 +113,7 @@ class TestModpackSchema(unittest.TestCase):
         self.assertEqual(draft["installLayout"], "mods-dir")
         self.assertIsNone(draft["package"])
         self.assertEqual(draft["minLauncherVersion"], "1.9.1.0")
-        expected_components = 3 if has_cg else 2
+        expected_components = 2 + len(present_optional)
         self.assertEqual(len(draft["pack"]["components"]), expected_components)
         self.assertTrue(draft["pack"]["components"][0]["required"])
         self.assertFalse(draft["pack"]["components"][1]["required"])
@@ -132,7 +137,9 @@ class TestModpackSchema(unittest.TestCase):
             recs += struct.pack("<I7f", fnum, 0.0, 0.0, 0.0, qx, 0.0, 0.0, (1.0 - qx * qx) ** 0.5) + linear_interp
         vmd_raw = header + struct.pack("<I", 4) + bytes(recs)
         out_dat = TMP_ROOT / "synth.dat"
-        info = vmd_to_vian.convert_vmd_to_vian(vmd_raw, out_dat)
+        info = vmd_to_vian.convert_vmd_to_vian(
+            vmd_raw, out_dat, recenter_xy_sigma_s=1.0, max_xy_m=0.55
+        )
         self.assertEqual(info["frames"], 6)
         self.assertEqual(info["leg_mode"], "baked_fk")
         extract_gangnam.validate_asset("synth.dat", out_dat.read_bytes(), "vian")
