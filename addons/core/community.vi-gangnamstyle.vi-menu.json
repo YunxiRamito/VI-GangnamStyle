@@ -248,10 +248,10 @@
           "key": "slot2_key",
           "type": "hotkey",
           "label": {
-            "zh-CN": "动作插槽 2",
-            "zh-Hant": "動作插槽 2",
-            "en": "Emote Slot 2",
-            "ja": "エモートスロット 2"
+            "zh-CN": "动作插槽 2（默认加州女孩）",
+            "zh-Hant": "動作插槽 2（預設加州女孩）",
+            "en": "Emote Slot 2 (California Gurls)",
+            "ja": "エモートスロット 2（カリフォルニア・ガールズ）"
           },
           "default": "Ctrl+F2",
           "binding": {

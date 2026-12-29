@@ -23,6 +23,7 @@ if str(TOOLS_DIR) not in sys.path:
 import extract_gangnam  # noqa: E402
 import pack_modpack  # noqa: E402
 import verify_modpack  # noqa: E402
+import vmd_to_vian  # noqa: E402
 
 TMP_ROOT = REPO_ROOT / ".tmp_test_modpack"
 
@@ -77,11 +78,17 @@ class TestModpackSchema(unittest.TestCase):
             out_dir=self.dist_dir,
             addons_dir=REPO_ROOT / "addons",
             version="1.0.0",
+            skip_missing_assets=True,
         )
         self.assertTrue(draft_path.is_file())
         self.assertTrue((self.dist_dir / "00_core.zip").is_file())
         self.assertTrue((self.dist_dir / "01_gangnamstyle.zip").is_file())
         self.assertTrue((self.dist_dir / "previews" / "gangnamstyle.png").is_file())
+
+        has_cg = (REPO_ROOT / "addons" / "californiagurls" / "assets" / "stand.dat").is_file()
+        if has_cg:
+            self.assertTrue((self.dist_dir / "02_californiagurls.zip").is_file())
+            self.assertTrue((self.dist_dir / "previews" / "californiagurls.png").is_file())
 
         has_validator = (
             verify_modpack.DEFAULT_VALIDATOR_JS is not None
@@ -101,9 +108,34 @@ class TestModpackSchema(unittest.TestCase):
         self.assertEqual(draft["installLayout"], "mods-dir")
         self.assertIsNone(draft["package"])
         self.assertEqual(draft["minLauncherVersion"], "1.9.0.2")
-        self.assertEqual(len(draft["pack"]["components"]), 2)
+        expected_components = 3 if has_cg else 2
+        self.assertEqual(len(draft["pack"]["components"]), expected_components)
         self.assertTrue(draft["pack"]["components"][0]["required"])
         self.assertFalse(draft["pack"]["components"][1]["required"])
+
+    def test_vmd_to_vian_synthetic_and_coordinate_signs(self) -> None:
+        # Verify MMD LH -> VIAN v4 RH knee bend sign: negative qx bends shin backward (-Y_S)
+        q_knee_mmd = (-0.5, 0.0, 0.0, 0.8660254)
+        q_knee_s = vmd_to_vian.mmd_quat_to_s(q_knee_mmd)
+        bent_shin = vmd_to_vian.q_rot(q_knee_s, (0.0, 0.0, -1.0))
+        self.assertLess(bent_shin[1], -0.5, f"Knee should bend backward (-Y_S), got {bent_shin}")
+
+        # Build a minimal valid 2-frame VMD and convert to VIAN v4
+        import struct
+        header = b"Vocaloid Motion Data 0002".ljust(30, b"\x00") + b"TestModel".ljust(20, b"\x00")
+        linear_interp = bytes([20, 20, 20, 20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107] * 4)
+        recs = bytearray()
+        for fnum, dy, qx in ((0, 0.0, 0.0), (5, -2.0, -0.45)):
+            recs += "センター".encode("cp932").ljust(15, b"\x00")
+            recs += struct.pack("<I7f", fnum, 0.0, dy, 0.0, 0.0, 0.0, 0.0, 1.0) + linear_interp
+            recs += "左ひざ".encode("cp932").ljust(15, b"\x00")
+            recs += struct.pack("<I7f", fnum, 0.0, 0.0, 0.0, qx, 0.0, 0.0, (1.0 - qx * qx) ** 0.5) + linear_interp
+        vmd_raw = header + struct.pack("<I", 4) + bytes(recs)
+        out_dat = TMP_ROOT / "synth.dat"
+        info = vmd_to_vian.convert_vmd_to_vian(vmd_raw, out_dat)
+        self.assertEqual(info["frames"], 6)
+        self.assertEqual(info["leg_mode"], "baked_fk")
+        extract_gangnam.validate_asset("synth.dat", out_dat.read_bytes(), "vian")
 
     def test_rejects_symlink_and_path_traversal_and_bad_ext(self) -> None:
         bad_zip = TMP_ROOT / "bad_addon.zip"

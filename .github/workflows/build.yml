@@ -54,5 +54,5 @@ jobs:
       - name: Run Python ModPack Schema & Packaging Tests
         run: |
           python tests/test_modpack_schema.py
-          python tools/pack_modpack.py --core-dll build/vi_dance_core.dll --out dist
+          python tools/pack_modpack.py --core-dll build/vi_dance_core.dll --out dist --skip-missing-assets
           python tools/verify_modpack.py --dist dist

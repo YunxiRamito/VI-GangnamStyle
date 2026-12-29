@@ -118,12 +118,22 @@ def write_deterministic_zip(zip_path: Path, entries: List[Tuple[str, bytes]]) ->
     return sha256_file(zip_path)
 
 
-def discover_addons(addons_dir: Path) -> List[Path]:
+def discover_addons(addons_dir: Path, *, skip_missing_assets: bool = False) -> List[Path]:
     if not addons_dir.is_dir():
         raise FileNotFoundError(f"Addons directory not found: {addons_dir}")
-    dirs = [p for p in addons_dir.iterdir() if p.is_dir() and (p / "emote.json").is_file()]
-    # Keep gangnamstyle first as 01_gangnamstyle.zip, then alphabetical
-    dirs.sort(key=lambda p: (0 if p.name == "gangnamstyle" else 1, p.name.lower()))
+    dirs: List[Path] = []
+    for p in addons_dir.iterdir():
+        if not (p.is_dir() and (p / "emote.json").is_file()):
+            continue
+        if skip_missing_assets:
+            emote = json.loads((p / "emote.json").read_text(encoding="utf-8"))
+            stand = (emote.get("files") or {}).get("stand", "")
+            if not stand or not (p / "assets" / stand).is_file():
+                continue
+        dirs.append(p)
+    # Keep gangnamstyle first (01), californiagurls second (02), then alphabetical
+    order = {"gangnamstyle": 0, "californiagurls": 1}
+    dirs.sort(key=lambda p: (order.get(p.name, 99), p.name.lower()))
     if not dirs:
         raise RuntimeError(f"No valid addon directories with emote.json found in {addons_dir}")
     return dirs
@@ -224,6 +234,7 @@ def pack_modpack(
     addons_dir: Path,
     version: str = "1.0.0",
     base_url: str = "https://dl.ramirinko.top/workshop/mods/community.vi-gangnamstyle",
+    skip_missing_assets: bool = False,
 ) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     previews_dir = out_dir / "previews"
@@ -252,7 +263,9 @@ def pack_modpack(
     ]
 
     # 2. Addon components
-    for idx, addon_dir in enumerate(discover_addons(addons_dir), start=1):
+    for idx, addon_dir in enumerate(
+        discover_addons(addons_dir, skip_missing_assets=skip_missing_assets), start=1
+    ):
         addon_zip = out_dir / f"{idx:02d}_{addon_dir.name}.zip"
         emote, size_bytes, sha256_hex, preview_name = build_addon_zip(
             addon_dir, addon_zip, previews_dir
@@ -342,6 +355,11 @@ def main() -> int:
         default="https://dl.ramirinko.top/workshop/mods/community.vi-gangnamstyle",
         help="Workshop CDN base URL for packageUrl/imageUrl",
     )
+    parser.add_argument(
+        "--skip-missing-assets",
+        action="store_true",
+        help="Skip addon folders whose assets/ binaries have not been extracted/converted yet",
+    )
     args = parser.parse_args()
 
     pack_modpack(
@@ -351,6 +369,7 @@ def main() -> int:
         addons_dir=args.addons_dir,
         version=args.version,
         base_url=args.base_url,
+        skip_missing_assets=args.skip_missing_assets,
     )
     return 0
 

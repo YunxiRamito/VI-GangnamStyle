@@ -87,4 +87,6 @@ target_include_directories(test_pose_core PRIVATE src third_party/vi_emotes)
 if(MINGW)
     target_link_options(test_pose_core PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
-add_test(NAME pose_core COMMAND test_pose_core "${CMAKE_SOURCE_DIR}/addons/gangnamstyle/assets")
+add_test(NAME pose_core COMMAND test_pose_core
+    "${CMAKE_SOURCE_DIR}/addons/gangnamstyle/assets"
+    "${CMAKE_SOURCE_DIR}/addons/californiagurls/assets")

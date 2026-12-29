@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "californiagurls",
+  "version": "1.0.0",
+  "author": "IllFonic / JohnyL / YunxiRamito",
+  "titles": {
+    "zh-CN": "加州女孩（十三号星期五魔性舞）",
+    "zh-TW": "加州女孩（十三號星期五魔性舞）",
+    "en": "California Gurls (Friday the 13th Dance)",
+    "ja": "カリフォルニア・ガールズ（13日の金曜日ダンス）"
+  },
+  "intro_s": 0.0,
+  "loop_s": 35.333,
+  "loops": true,
+  "walk": false,
+  "move_speed": 1.0,
+  "forward_only": true,
+  "default_slot": 2,
+  "files": {
+    "stand": "stand.dat",
+    "move": "",
+    "loop_audio": "loop.wav",
+    "intro_audio": "",
+    "icon": "icon.png"
+  }
+}

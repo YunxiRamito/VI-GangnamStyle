@@ -14,7 +14,7 @@ Standalone, **no-VISE / no-Kerosene / no-ViceHook** native dance mod-pack for **
   - 单文件原生 DLL (`mods/vi_dance_core.dll`)，直接落盘到端口 `mods/` 目录，适配所有原生加载 `mods/*.dll` 的主流 PC 端口（VODKA、Vodka Continued/Legacy、Tequila、LarpCity、Larp-More-Better、Darner、Clancy、Larp-D、Suspect 等）。
   - 静态链接 MinGW 运行库，零外部 DLL 依赖；启动时通过 PE CodeView PDB (`game_*_master.pdb`) 与 1.0.2.1 字节签名自动定位游戏镜像，如检测到同进程已加载 `vi-emotes-pose.asi` / `VIEmotes.asi` 会安全避让避免双重 Hook。
 - **8 个热键动作插槽（默认 `Ctrl+F1` ~ `Ctrl+F8`，均可改为单键或任意组合键）**
-  - 默认 `Ctrl+F1` 绑定 **江南 Style**（支持原地跳 + 边走/跑/跳边播放动画，并可无缝切换 `move.dat`）。
+  - 默认 `Ctrl+F1` 绑定 **江南 Style**（支持原地跳 + 边走/跑/跳边播放动画，并可无缝切换 `move.dat`）；`Ctrl+F2` 自动绑定 **加州女孩（California Gurls / 十三号星期五魔性舞）** Addon。
   - 所有 8 个插槽热键（`slot1_key`~`slot8_key`）与 NPC 联动键（`npc_toggle`）均可配置为**单按键**（如 `F6`、`G`、`NumPad1`）或 **Ctrl/Alt/Shift 组合键**，格式 100% 兼容 Launcher VI 的 Mod 菜单快捷键录制器（内置 `community.vi-gangnamstyle.vi-menu.json`）。
   - 再次按同一插槽键停止；按另一插槽键无缝切舞；空插槽自动忽略。
 - **支持边跑 / 走 / 跳边播放动画（可配置）**
@@ -59,7 +59,13 @@ Standalone, **no-VISE / no-Kerosene / no-ViceHook** native dance mod-pack for **
 ```
 
 ### 如何制作新舞蹈 Addon 扩展包
-无需重新编译 `vi_dance_core.dll`！在 `mods/vi_dance/addons/<your_dance_id>/` 下放入 `emote.json`、`stand.dat`（可选 `move.dat`、`loop.wav`、`icon.png`）即可被核心自动扫描并分配到 `Ctrl+F1~F8` 插槽。详见 [`addons/gangnamstyle/emote.json`](addons/gangnamstyle/emote.json)。
+无需重新编译 `vi_dance_core.dll`！在 `mods/vi_dance/addons/<your_dance_id>/` 下放入 `emote.json`、`stand.dat`（可选 `move.dat`、`loop.wav`、`icon.png`）即可被核心自动扫描并分配到 `Ctrl+F1~F8` 插槽。
+
+仓库还内置了通用 MMD `.vmd` → VIAN v4 `.dat` 转换工具（支持贝塞尔曲线插值、烘焙 FK 与自动 2-bone 腿部 IK）：
+```powershell
+python tools/vmd_to_vian.py path/to/dance.vmd addons/<id>/assets/stand.dat
+```
+详见 [`addons/gangnamstyle/emote.json`](addons/gangnamstyle/emote.json) 与 [`addons/californiagurls/emote.json`](addons/californiagurls/emote.json)。
 
 ---
 

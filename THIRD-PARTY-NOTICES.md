@@ -74,7 +74,16 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
-## 3. Reverse-Engineering References
+## 4. California Gurls (Friday the 13th Meme Dance) Addon Assets
+
+- **Original Motion**: IllFonic (*Friday the 13th: The Game*)
+- **Music**: Katy Perry — *California Gurls*
+- **MMD VMD Conversion**: JohnyL (`@johnwithlenon`, `CaliforniaGurls_Friday13thMemeDance_VMD_JL_v4.0`)
+- **Usage Terms**: Non-commercial fan mod use only, preserving attribution per the VMD author's readme.
+
+---
+
+## 5. Reverse-Engineering References
 
 - **VISE** (`letilav0/VISE`, MIT License) — GTA VI 1.0.2.1 entity pool & native ABI documentation.
 - **ViceHook** (`0x000NULL/vicehook`, MIT License) — Port-agnostic PE CodeView PDB game image identification & native RVA tables.
