@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "gangnamstyle",
+  "version": "1.0.0",
+  "author": "VI-Emotes / YunxiRamito",
+  "titles": {
+    "zh-CN": "江南 Style",
+    "zh-TW": "江南 Style",
+    "en": "Gangnam Style",
+    "ja": "江南スタイル"
+  },
+  "intro_s": 0.0,
+  "loop_s": 7.233,
+  "loops": true,
+  "walk": true,
+  "move_speed": 1.066,
+  "forward_only": true,
+  "default_slot": 1,
+  "files": {
+    "stand": "stand.dat",
+    "move": "move.dat",
+    "loop_audio": "loop.wav",
+    "intro_audio": "",
+    "icon": "icon.png"
+  }
+}

@@ -1,0 +1,369 @@
+{
+  "schema": 1,
+  "fields": [
+    {
+      "key": "allow_move_while_dancing",
+      "type": "toggle",
+      "label": {
+        "zh-CN": "允许边跑/走/跳边跳舞",
+        "zh-Hant": "允許邊跑/走/跳邊跳舞",
+        "en": "Dance while walking, running & jumping",
+        "ja": "移動・ダッシュ・ジャンプ中もダンス継続"
+      },
+      "default": true,
+      "binding": {
+        "format": "ini",
+        "file": "mods/vi_dance/config.ini",
+        "section": "gameplay",
+        "key": "allow_move_while_dancing",
+        "trueValue": "true",
+        "falseValue": "false"
+      }
+    },
+    {
+      "key": "allow_walk_switch",
+      "type": "toggle",
+      "label": {
+        "zh-CN": "移动时切换移动版动作",
+        "zh-Hant": "移動時切換移動版動作",
+        "en": "Switch to walk animation when moving",
+        "ja": "移動時に移動用ダンスへ切替"
+      },
+      "default": true,
+      "visibleWhen": {
+        "key": "allow_move_while_dancing",
+        "equals": true
+      },
+      "binding": {
+        "format": "ini",
+        "file": "mods/vi_dance/config.ini",
+        "section": "gameplay",
+        "key": "allow_walk_switch",
+        "trueValue": "true",
+        "falseValue": "false"
+      }
+    },
+    {
+      "key": "limit_move_speed",
+      "type": "toggle",
+      "label": {
+        "zh-CN": "限制为动作节拍步速",
+        "zh-Hant": "限制為動作節拍步速",
+        "en": "Clamp walk speed to emote tempo",
+        "ja": "移動速度をダンスのテンポに合わせる"
+      },
+      "default": false,
+      "visibleWhen": {
+        "key": "allow_move_while_dancing",
+        "equals": true
+      },
+      "binding": {
+        "format": "ini",
+        "file": "mods/vi_dance/config.ini",
+        "section": "gameplay",
+        "key": "limit_move_speed",
+        "trueValue": "true",
+        "falseValue": "false"
+      }
+    },
+    {
+      "key": "allow_in_cutscene",
+      "type": "toggle",
+      "label": {
+        "zh-CN": "剧情过场中仍可跳舞",
+        "zh-Hant": "劇情過場中仍可跳舞",
+        "en": "Allow dancing in cutscenes",
+        "ja": "カットシーン中もダンスを有効化"
+      },
+      "default": true,
+      "binding": {
+        "format": "ini",
+        "file": "mods/vi_dance/config.ini",
+        "section": "gameplay",
+        "key": "allow_in_cutscene",
+        "trueValue": "true",
+        "falseValue": "false"
+      }
+    },
+    {
+      "key": "npc_dance_default",
+      "type": "toggle",
+      "label": {
+        "zh-CN": "启动时默认开启 NPC 跟随跳舞",
+        "zh-Hant": "啟動時預設開啟 NPC 跟隨跳舞",
+        "en": "Enable nearby NPC dance sync on startup",
+        "ja": "起動時から付近の NPC 同期ダンスを有効化"
+      },
+      "default": false,
+      "binding": {
+        "format": "ini",
+        "file": "mods/vi_dance/config.ini",
+        "section": "party",
+        "key": "npc_dance_default",
+        "trueValue": "true",
+        "falseValue": "false"
+      }
+    },
+    {
+      "key": "npc_radius",
+      "type": "slider",
+      "label": {
+        "zh-CN": "NPC 跟随半径（米）",
+        "zh-Hant": "NPC 跟隨半徑（公尺）",
+        "en": "NPC sync radius (m)",
+        "ja": "NPC 同期半径 (m)"
+      },
+      "min": 5,
+      "max": 200,
+      "default": 45,
+      "binding": {
+        "format": "ini",
+        "file": "mods/vi_dance/config.ini",
+        "section": "party",
+        "key": "npc_radius"
+      }
+    },
+    {
+      "key": "npc_max",
+      "type": "slider",
+      "label": {
+        "zh-CN": "NPC 跟随人数上限",
+        "zh-Hant": "NPC 跟隨人數上限",
+        "en": "Max synced NPCs",
+        "ja": "NPC 同期人数上限"
+      },
+      "min": 1,
+      "max": 128,
+      "default": 64,
+      "binding": {
+        "format": "ini",
+        "file": "mods/vi_dance/config.ini",
+        "section": "party",
+        "key": "npc_max"
+      }
+    },
+    {
+      "key": "music_enabled",
+      "type": "toggle",
+      "label": {
+        "zh-CN": "播放舞蹈背景音乐",
+        "zh-Hant": "播放舞蹈背景音樂",
+        "en": "Play dance music",
+        "ja": "ダンス音楽を再生"
+      },
+      "default": true,
+      "binding": {
+        "format": "ini",
+        "file": "mods/vi_dance/config.ini",
+        "section": "audio",
+        "key": "music_enabled",
+        "trueValue": "true",
+        "falseValue": "false"
+      }
+    },
+    {
+      "key": "music_volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音乐音量（0.0 - 2.0）",
+        "zh-Hant": "音樂音量（0.0 - 2.0）",
+        "en": "Music volume (0.0 - 2.0)",
+        "ja": "音楽音量 (0.0 - 2.0)"
+      },
+      "min": 0,
+      "max": 2,
+      "step": 0.05,
+      "default": 0.85,
+      "binding": {
+        "format": "ini",
+        "file": "mods/vi_dance/config.ini",
+        "section": "audio",
+        "key": "music_volume"
+      }
+    },
+    {
+      "key": "feedback_beep",
+      "type": "toggle",
+      "label": {
+        "zh-CN": "切换 NPC 同步时播放提示音",
+        "zh-Hant": "切換 NPC 同步時播放提示音",
+        "en": "Play chime when toggling NPC sync",
+        "ja": "NPC 同期切替時に効果音を再生"
+      },
+      "default": true,
+      "binding": {
+        "format": "ini",
+        "file": "mods/vi_dance/config.ini",
+        "section": "audio",
+        "key": "feedback_beep",
+        "trueValue": "true",
+        "falseValue": "false"
+      }
+    },
+    {
+      "key": "hotkeys",
+      "type": "submenu",
+      "label": {
+        "zh-CN": "快捷键设置（支持单键或组合键）",
+        "zh-Hant": "快捷鍵設定（支援單鍵或組合鍵）",
+        "en": "Hotkeys (single key or combo)",
+        "ja": "ホットキー設定（単体キー／組み合わせ対応）"
+      },
+      "fields": [
+        {
+          "key": "npc_toggle",
+          "type": "hotkey",
+          "label": {
+            "zh-CN": "NPC / 剧情全体跟随跳舞",
+            "zh-Hant": "NPC / 劇情全體跟隨跳舞",
+            "en": "Toggle nearby NPC / cutscene cast dance",
+            "ja": "付近の NPC・カットシーン全員の同期切替"
+          },
+          "default": "F9",
+          "binding": {
+            "format": "ini",
+            "file": "mods/vi_dance/config.ini",
+            "section": "hotkeys",
+            "key": "npc_toggle"
+          }
+        },
+        {
+          "key": "slot1_key",
+          "type": "hotkey",
+          "label": {
+            "zh-CN": "动作插槽 1（默认江南 Style）",
+            "zh-Hant": "動作插槽 1（預設江南 Style）",
+            "en": "Emote Slot 1 (Gangnam Style)",
+            "ja": "エモートスロット 1（江南スタイル）"
+          },
+          "default": "Ctrl+F1",
+          "binding": {
+            "format": "ini",
+            "file": "mods/vi_dance/config.ini",
+            "section": "hotkeys",
+            "key": "slot1_key"
+          }
+        },
+        {
+          "key": "slot2_key",
+          "type": "hotkey",
+          "label": {
+            "zh-CN": "动作插槽 2",
+            "zh-Hant": "動作插槽 2",
+            "en": "Emote Slot 2",
+            "ja": "エモートスロット 2"
+          },
+          "default": "Ctrl+F2",
+          "binding": {
+            "format": "ini",
+            "file": "mods/vi_dance/config.ini",
+            "section": "hotkeys",
+            "key": "slot2_key"
+          }
+        },
+        {
+          "key": "slot3_key",
+          "type": "hotkey",
+          "label": {
+            "zh-CN": "动作插槽 3",
+            "zh-Hant": "動作插槽 3",
+            "en": "Emote Slot 3",
+            "ja": "エモートスロット 3"
+          },
+          "default": "Ctrl+F3",
+          "binding": {
+            "format": "ini",
+            "file": "mods/vi_dance/config.ini",
+            "section": "hotkeys",
+            "key": "slot3_key"
+          }
+        },
+        {
+          "key": "slot4_key",
+          "type": "hotkey",
+          "label": {
+            "zh-CN": "动作插槽 4",
+            "zh-Hant": "動作插槽 4",
+            "en": "Emote Slot 4",
+            "ja": "エモートスロット 4"
+          },
+          "default": "Ctrl+F4",
+          "binding": {
+            "format": "ini",
+            "file": "mods/vi_dance/config.ini",
+            "section": "hotkeys",
+            "key": "slot4_key"
+          }
+        },
+        {
+          "key": "slot5_key",
+          "type": "hotkey",
+          "label": {
+            "zh-CN": "动作插槽 5",
+            "zh-Hant": "動作插槽 5",
+            "en": "Emote Slot 5",
+            "ja": "エモートスロット 5"
+          },
+          "default": "Ctrl+F5",
+          "binding": {
+            "format": "ini",
+            "file": "mods/vi_dance/config.ini",
+            "section": "hotkeys",
+            "key": "slot5_key"
+          }
+        },
+        {
+          "key": "slot6_key",
+          "type": "hotkey",
+          "label": {
+            "zh-CN": "动作插槽 6",
+            "zh-Hant": "動作插槽 6",
+            "en": "Emote Slot 6",
+            "ja": "エモートスロット 6"
+          },
+          "default": "Ctrl+F6",
+          "binding": {
+            "format": "ini",
+            "file": "mods/vi_dance/config.ini",
+            "section": "hotkeys",
+            "key": "slot6_key"
+          }
+        },
+        {
+          "key": "slot7_key",
+          "type": "hotkey",
+          "label": {
+            "zh-CN": "动作插槽 7",
+            "zh-Hant": "動作插槽 7",
+            "en": "Emote Slot 7",
+            "ja": "エモートスロット 7"
+          },
+          "default": "Ctrl+F7",
+          "binding": {
+            "format": "ini",
+            "file": "mods/vi_dance/config.ini",
+            "section": "hotkeys",
+            "key": "slot7_key"
+          }
+        },
+        {
+          "key": "slot8_key",
+          "type": "hotkey",
+          "label": {
+            "zh-CN": "动作插槽 8",
+            "zh-Hant": "動作插槽 8",
+            "en": "Emote Slot 8",
+            "ja": "エモートスロット 8"
+          },
+          "default": "Ctrl+F8",
+          "binding": {
+            "format": "ini",
+            "file": "mods/vi_dance/config.ini",
+            "section": "hotkeys",
+            "key": "slot8_key"
+          }
+        }
+      ]
+    }
+  ]
+}

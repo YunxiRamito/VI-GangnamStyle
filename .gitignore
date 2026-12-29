@@ -1,0 +1,15 @@
+build/
+dist/
+*.obj
+*.o
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.log
+__pycache__/
+*.pyc
+.vscode/
+.vs/
+addons/*/assets/
+.tmp_test*/

@@ -1,0 +1,58 @@
+name: Build & Offline Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-mingw:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup MSYS2 MinGW-W64 UCRT64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+
+      - name: Extract Gangnam Style assets (HTTP Range)
+        run: python tools/extract_gangnam.py
+
+      - name: Configure & Build
+        run: |
+          $env:PATH = "C:\msys64\ucrt64\bin;$env:PATH"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
+          cmake --build build
+          strip --strip-unneeded build/vi_dance_core.dll
+
+      - name: Verify zero MinGW runtime DLL imports
+        run: |
+          $env:PATH = "C:\msys64\ucrt64\bin;$env:PATH"
+          $imports = objdump -p build/vi_dance_core.dll | Select-String "DLL Name:"
+          $imports
+          if ($imports -match "libstdc\+\+|libgcc|libwinpthread") {
+            throw "Unexpected MinGW runtime DLL dependency detected!"
+          }
+
+      - name: Run C++ Offline Tests
+        run: |
+          $env:PATH = "C:\msys64\ucrt64\bin;$env:PATH"
+          ctest --test-dir build --output-on-failure
+
+      - name: Run Python ModPack Schema & Packaging Tests
+        run: |
+          python tests/test_modpack_schema.py
+          python tools/pack_modpack.py --core-dll build/vi_dance_core.dll --out dist
+          python tools/verify_modpack.py --dist dist

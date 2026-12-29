@@ -1,0 +1,80 @@
+# Third-Party Notices
+
+`VI-GangnamStyle` is licensed under **MITNC-1.1** (`LICENSE`), while incorporating or adapting the following third-party open-source components under their original permissive licenses:
+
+---
+
+## 1. VI Emotes (`skicarver522/VI-Emotes`)
+
+- **Source**: https://github.com/skicarver522/VI-Emotes
+- **Components used / adapted**:
+  - `third_party/vi_emotes/pose_core.hpp` (`.vian` clip parser & skeletal retargeting math)
+  - GTA VI 1.0.2.1 skeleton pose pipeline hook research (`eval_pose`, `fast_pose_job`, `cloth_job`, `crmtMotionTree::Evaluate`, spatial ped grid, pause state flags)
+  - Extracted Gangnam Style dance animation & preview assets (`gangnamstyle.vian`, `gangnamstyle_move.vian`, `loop.wav`, `icon.png`)
+- **License**: MIT License
+
+```text
+MIT License
+
+Copyright (c) 2026 VI Emotes Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+---
+
+## 2. MinHook (`TsudaKageyu/minhook`)
+
+- **Source**: https://github.com/TsudaKageyu/minhook (vendored in `third_party/minhook/`)
+- **License**: BSD 2-Clause License
+
+```text
+MinHook - The Minimalistic API Hooking Library for x64/x86
+Copyright (C) 2009-2017 Tsuda Kageyu.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+ 1. Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+ 2. Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in the
+    documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER
+OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+---
+
+## 3. Reverse-Engineering References
+
+- **VISE** (`letilav0/VISE`, MIT License) — GTA VI 1.0.2.1 entity pool & native ABI documentation.
+- **ViceHook** (`0x000NULL/vicehook`, MIT License) — Port-agnostic PE CodeView PDB game image identification & native RVA tables.

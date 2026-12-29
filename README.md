@@ -1,0 +1,90 @@
+# VI-GangnamStyle
+
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-blue.svg)](LICENSE)
+
+**随时随地江南 Style** —— 无需 VISE、无需 Kerosene、无需 ViceHook 的 **GTA VI (1.0.2.1)** 原生舞蹈模组包（Launcher VI `mod-pack` / `mods-dir` Addon 架构）。
+
+Standalone, **no-VISE / no-Kerosene / no-ViceHook** native dance mod-pack for **GTA VI (build 1.0.2.1)** — built as an extensible Launcher VI `mod-pack` (`mods-dir`) so new dances can be added as pure-data addon components without touching the core DLL.
+
+---
+
+## 特性 / Features
+
+- **零外部框架依赖（No VISE / No Kerosene / No ViceHook）**
+  - 单文件原生 DLL (`mods/vi_dance_core.dll`)，直接落盘到端口 `mods/` 目录，适配所有原生加载 `mods/*.dll` 的主流 PC 端口（VODKA、Vodka Continued/Legacy、Tequila、LarpCity、Larp-More-Better、Darner、Clancy、Larp-D、Suspect 等）。
+  - 静态链接 MinGW 运行库，零外部 DLL 依赖；启动时通过 PE CodeView PDB (`game_*_master.pdb`) 与 1.0.2.1 字节签名自动定位游戏镜像，如检测到同进程已加载 `vi-emotes-pose.asi` / `VIEmotes.asi` 会安全避让避免双重 Hook。
+- **8 个热键动作插槽（默认 `Ctrl+F1` ~ `Ctrl+F8`，均可改为单键或任意组合键）**
+  - 默认 `Ctrl+F1` 绑定 **江南 Style**（支持原地跳 + 边走/跑/跳边播放动画，并可无缝切换 `move.dat`）。
+  - 所有 8 个插槽热键（`slot1_key`~`slot8_key`）与 NPC 联动键（`npc_toggle`）均可配置为**单按键**（如 `F6`、`G`、`NumPad1`）或 **Ctrl/Alt/Shift 组合键**，格式 100% 兼容 Launcher VI 的 Mod 菜单快捷键录制器（内置 `community.vi-gangnamstyle.vi-menu.json`）。
+  - 再次按同一插槽键停止；按另一插槽键无缝切舞；空插槽自动忽略。
+- **支持边跑 / 走 / 跳边播放动画（可配置）**
+  - `[gameplay] allow_move_while_dancing=true`（默认开启）：步行、奔跑、冲刺与跳跃都不会打断跳舞，腾空时自动关闭 Foot IK 防止脚部拉扯；`allow_walk_switch` 控制移动时是否切换 `move.dat`；`limit_move_speed` 控制是否限制为动作节拍步速（默认 `false`，保持原生移动与跳跃速度）。
+- **一键 NPC 联动 (`F9`，可在 `config.ini` 自定义)**
+  - 按 `F9` 开关「附近 NPC 跟随跳舞」模式，附带轻量提示音。
+  - 自由漫游时自动招募半径内（默认 `45 m`，上限 `64` 人）的附近行人同步共舞，并在行人倒地/被撞击/死亡时自动释放，避免穿模或空气墙。
+- **剧情过场全程可用（主角 / 全体双模式）**
+  - 覆写管线直接工作在 RAGE 骨骼求值层（`crmtMotionTree::Evaluate` → `cloth_job` → `eval_pose` / `fast_pose_job`），**不打断剧情任务脚本与镜头，不会导致剧情软锁**。
+  - 剧情中 `F9` 关闭 = 仅主角跳（自动兼容过场克隆主角模型）；`F9` 开启 = 过场内所有人形角色全体齐跳！
+- **暂停同步音频**
+  - XAudio2 异步无缝循环播放 `loop.wav`，监听游戏内存暂停标志，打开暂停菜单时音乐与骨骼动画同步冻结，返回游戏瞬间精准恢复。
+- **Launcher VI MOD 包（Addon 扩展架构）**
+  - 核心组件 (`00_core.zip`) 与动作资源组件 (`01_gangnamstyle.zip` 等) 分离，后续扩展新舞蹈只需新增纯数据组件包（`.dat` + `.wav` + `emote.json` + `icon.png`）。
+
+---
+
+## 按键说明 / Controls
+
+| 按键 | 功能 |
+| --- | --- |
+| `Ctrl + F1` ~ `Ctrl + F8` | 播放 / 切换 / 停止对应槽位的舞蹈动作（默认 `Ctrl + F1` = 江南 Style） |
+| `F9` | 切换附近 NPC / 剧情全体是否跟随跳舞（可在 `config.ini` 修改） |
+
+---
+
+## 目录结构（游戏端口 `mods/` 内）
+
+```text
+<port_dir>/mods/
+├── vi_dance_core.dll                 # 核心组件 (00_core.zip, 必装)
+└── vi_dance/
+    ├── config.ini                    # 插槽绑定、热键、NPC 半径、音量、剧情模式开关
+    ├── vi_dance.log                  # 运行日志
+    └── addons/
+        └── gangnamstyle/             # Addon 组件 (01_gangnamstyle.zip, 纯数据)
+            ├── emote.json            # 动作元数据（四语名称、时长、默认槽位、文件清单）
+            ├── stand.dat             # 原地动作 (VIAN 二进制)
+            ├── move.dat              # 移动动作 (VIAN 二进制，可选)
+            ├── loop.wav              # 循环音乐 (PCM/Float WAV)
+            └── icon.png              # 预览图
+```
+
+### 如何制作新舞蹈 Addon 扩展包
+无需重新编译 `vi_dance_core.dll`！在 `mods/vi_dance/addons/<your_dance_id>/` 下放入 `emote.json`、`stand.dat`（可选 `move.dat`、`loop.wav`、`icon.png`）即可被核心自动扫描并分配到 `Ctrl+F1~F8` 插槽。详见 [`addons/gangnamstyle/emote.json`](addons/gangnamstyle/emote.json)。
+
+---
+
+## 从源码构建 / Building from Source
+
+需要 **MinGW-W64 GCC (x86_64 UCRT, C++20)** + **CMake 3.20+** + **Python 3.11+**：
+
+```powershell
+# 1. 从 VI-Emotes v2.0.1 Release 按需提取江南 Style 的 4 个资源文件（HTTP Range，无需下载整包 594 MB）
+python tools/extract_gangnam.py
+
+# 2. 编译 vi_dance_core.dll 与离线测试
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
+
+# 3. 打包为 Launcher VI mod-pack 制品与工坊目录草稿
+python tools/pack_modpack.py --core-dll build/vi_dance_core.dll --out dist
+python tools/verify_modpack.py --dist dist
+```
+
+---
+
+## 协议与致谢 / License & Credits
+
+- 本项目源码采用 **[MITNC-1.1 (MIT + No Capture License)](LICENSE)** 协议发布。
+- 骨骼解码 (`pose_core.hpp`)、1.0.2.1 骨骼 Hook 研究与江南 Style 原始动作/音频素材拆分自开源项目 **[skicarver522/VI-Emotes](https://github.com/skicarver522/VI-Emotes)**（MIT License），详见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+- 另致谢 **MinHook**（BSD-2-Clause）、**VISE**（MIT）与 **ViceHook**（MIT）社区公开的 1.0.2.1 逆向文档。
