@@ -1,6 +1,6 @@
 # 肃圣!! 萝莉神镇魂曲☆ (Loli God Requiem) Addon
 
-`loligodrequiem` Addon 组件默认自动绑定到 **插槽 6（`Ctrl+6`）**，无需重新编译或更新核心 DLL，安装后即可在自由漫游（含边跑/走/跳）、附近 NPC 联动（`Ctrl+9`）及剧情过场中使用。
+`loligodrequiem` Addon 组件默认自动绑定到 **插槽 7（`Ctrl+7`）**，无需重新编译或更新核心 DLL，安装后即可在自由漫游（含边跑/走/跳）、附近 NPC 联动（`Ctrl+9`）及剧情过场中使用。
 
 ## 资产说明
 

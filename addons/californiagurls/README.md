@@ -1,6 +1,6 @@
 # California Gurls (Friday the 13th Meme Dance) Addon
 
-`californiagurls` Addon 组件默认自动绑定到 **插槽 2（`Ctrl+2`）**，支持在自由漫游（含边跑/走/跳）、附近 NPC 联动（`Ctrl+9`）及剧情过场中使用。
+`californiagurls` Addon 组件默认自动绑定到 **插槽 3（`Ctrl+3`）**，支持在自由漫游（含边跑/走/跳）、附近 NPC 联动（`Ctrl+9`）及剧情过场中使用。
 
 ## 资产说明
 

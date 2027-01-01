@@ -1,6 +1,6 @@
 # 酒醉的蝴蝶 (Drunken Butterfly) Addon
 
-`drunkenbutterfly` Addon 组件默认自动绑定到 **插槽 4（`Ctrl+4`）**，支持在自由漫游（含边跑/走/跳）、附近 NPC 联动（`Ctrl+9`）及剧情过场中使用。
+`drunkenbutterfly` Addon 组件默认自动绑定到 **插槽 5（`Ctrl+5`）**，支持在自由漫游（含边跑/走/跳）、附近 NPC 联动（`Ctrl+9`）及剧情过场中使用。
 
 ## 资产说明
 

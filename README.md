@@ -8,13 +8,24 @@ Standalone, **no-VISE / no-Kerosene / no-ViceHook** native dance mod-pack for **
 
 ---
 
+## 1.2.0 安装 / Installation
+
+- **Launcher VI** · 在目标仓库安装「随时随地江南Style」，勾选至少一个动作。已有用户更新核心即可，原有七个动作包和热键不变。新增支持 GimzzyLarp V5-1、Nerr 6.0.1、LarpSandwich 0.1.7-beta、EngineHook 3.3 和独立版 CNF v2 2027.1.1。原生仓库需启用 Mod 加载。
+- **仅 CNF v2** · 使用 Launcher VI 2.0.1 或更新版本，在同一仓库再安装「江南 Style · CNF v2 加载器」。它使用 [Ultimate ASI Loader 10.1.4](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/tag/v10.1.4) 的 x64 版本，无需 VISE，也不改动 cnf.exe。该加载器还会加载常规目录中的 ASI 插件，请先检查已有插件。
+- **已有加载器** · 遇到已有的 winmm.dll 或 winmm.ini 时请勿覆盖。使用支持 LoadExtraPlugins 的 Ultimate ASI Loader 时，在其生效的 [GlobalSets] 中追加 `mods\vi_dance_core.dll`，多项用 `|` 分隔，保留原值。此时跳过工坊加载器。其他代理请先解决冲突。
+- **确认与卸载** · 打开 `mods/vi_dance/vi_dance.log` 查看 `dance_controller: ready`。先关闭游戏，再停用或卸载配套加载器和模组包。手动合并配置时仅移除本模组对应的值。
+
+Install the pack and select at least one dance. On CNF v2, add **Gangnam Style CNF v2 Loader** to the same build. All other ports use the native mods directory. The two release ZIPs contain the core and the optional loader only. For a manual install, extract the core beside the port executable, keep your existing config.ini and add dance data separately. On CNF v2 only, extract the loader alongside cnf.exe if winmm.dll and winmm.ini are both absent. With an existing compatible Ultimate ASI Loader, append `mods\vi_dance_core.dll` to `LoadExtraPlugins` under `[GlobalSets]` using `|` as the separator. Do not replace an existing proxy. Review other ASI plugins before starting.
+
+CNF v2 2027.1.1 was tested through game image detection, slot discovery and controller initialization with game build 1.0.2.1. In-game choreography and the other new ports have not been play-tested.
+
 ## 特性 / Features
 
 - **零外部框架依赖（No VISE / No Kerosene / No ViceHook）**
   - 单文件原生 DLL (`mods/vi_dance_core.dll`)，直接落盘到端口 `mods/` 目录，适配所有原生加载 `mods/*.dll` 的主流 PC 端口（VODKA、Vodka Continued/Legacy、Tequila、LarpCity、Larp-More-Better、Darner、Clancy、Larp-D、Suspect 等）。
   - 静态链接 MinGW 运行库，零外部 DLL 依赖；启动时通过 PE CodeView PDB (`game_*_master.pdb`) 与 1.0.2.1 字节签名自动定位游戏镜像，如检测到同进程已加载 `vi-emotes-pose.asi` / `VIEmotes.asi` 会安全避让避免双重 Hook。
 - **8 个热键动作插槽（默认 `Ctrl+1` ~ `Ctrl+8`，均可改为单键或任意组合键）**
-  - 默认 `Ctrl+1` 绑定 **江南 Style**（支持原地跳 + 边走/跑/跳边播放动画，并可无缝切换 `move.dat`）；`Ctrl+2` **加州女孩**；`Ctrl+3` **Specialist（女神异闻录4 无尽版）**；`Ctrl+4` **酒醉的蝴蝶**；`Ctrl+5` **热爱105°C的你**；`Ctrl+6` **肃圣!! 萝莉神镇魂曲☆** Addon。
+  - 默认 `Ctrl+1` 绑定 **江南 Style**，支持原地跳与移动时切换 `move.dat`。安装 **严苛的训练几乎要了我的命** 后，默认用 `Ctrl+2` 播放马克操和全曲循环音乐。
   - 所有 8 个插槽热键（`slot1_key`~`slot8_key`）与 NPC 联动键（`npc_toggle`，默认 `Ctrl+9`）均可配置为**单按键**（如 `F6`、`G`、`NumPad1`）或 **Ctrl/Alt/Shift 组合键**，格式 100% 兼容 Launcher VI 的 Mod 菜单快捷键录制器（内置 `community.vi-gangnamstyle.vi-menu.json`）。
   - 再次按同一插槽键停止；按另一插槽键无缝切舞；空插槽自动忽略。
 - **支持边跑 / 走 / 跳边播放动画（可配置）**
@@ -37,8 +48,17 @@ Standalone, **no-VISE / no-Kerosene / no-ViceHook** native dance mod-pack for **
 
 | 按键 | 功能 |
 | --- | --- |
-| `Ctrl + 1` ~ `Ctrl + 8` | 播放 / 切换 / 停止对应槽位的舞蹈动作（默认 `Ctrl + 1` 江南 Style、`Ctrl + 2` 加州女孩、`Ctrl + 3` Specialist、`Ctrl + 4` 酒醉的蝴蝶、`Ctrl + 5` 热爱105°C的你、`Ctrl + 6` 萝莉神镇魂曲） |
+| `Ctrl + 1` | 江南 Style |
+| `Ctrl + 2` | [严苛的训练几乎要了我的命](addons/hardtraining/README.md) |
+| `Ctrl + 3` | 加州女孩 |
+| `Ctrl + 4` | Specialist（女神异闻录 4 无尽版） |
+| `Ctrl + 5` | 酒醉的蝴蝶 |
+| `Ctrl + 6` | 热爱105°C的你 |
+| `Ctrl + 7` | 肃圣!! 萝莉神镇魂曲☆ |
+| `Ctrl + 8` | 预留给其他动作 |
 | `Ctrl + 9` | 切换附近 NPC / 剧情全体是否跟随跳舞（可在 `config.ini` 或启动器菜单修改） |
+
+已安装的动作优先使用 `config.ini` 中 `[slots]` 的手动绑定，空白项按各 Addon 的 `default_slot` 自动分配。升级时请一并更新原有舞蹈组件，以免旧版与新版争用同一槽位。
 
 ---
 
@@ -59,27 +79,32 @@ Standalone, **no-VISE / no-Kerosene / no-ViceHook** native dance mod-pack for **
         │   ├── move.dat
         │   ├── loop.wav
         │   └── icon.png
-        ├── californiagurls/                        # Addon 组件 (02_californiagurls.zip, 纯数据)
+        ├── hardtraining/                           # Addon 组件 (02_hardtraining.zip, 纯数据)
         │   ├── emote.json
         │   ├── stand.dat
         │   ├── loop.wav
         │   └── icon.png
-        ├── specialist/                             # Addon 组件 (03_specialist.zip, 纯数据)
+        ├── californiagurls/                        # Addon 组件 (03_californiagurls.zip, 纯数据)
         │   ├── emote.json
         │   ├── stand.dat
         │   ├── loop.wav
         │   └── icon.png
-        ├── drunkenbutterfly/                       # Addon 组件 (04_drunkenbutterfly.zip, 纯数据)
+        ├── specialist/                             # Addon 组件 (04_specialist.zip, 纯数据)
         │   ├── emote.json
         │   ├── stand.dat
         │   ├── loop.wav
         │   └── icon.png
-        ├── superidol105/                           # Addon 组件 (05_superidol105.zip, 纯数据)
+        ├── drunkenbutterfly/                       # Addon 组件 (05_drunkenbutterfly.zip, 纯数据)
         │   ├── emote.json
         │   ├── stand.dat
         │   ├── loop.wav
         │   └── icon.png
-        └── loligodrequiem/                         # Addon 组件 (06_loligodrequiem.zip, 纯数据)
+        ├── superidol105/                           # Addon 组件 (06_superidol105.zip, 纯数据)
+        │   ├── emote.json
+        │   ├── stand.dat
+        │   ├── loop.wav
+        │   └── icon.png
+        └── loligodrequiem/                         # Addon 组件 (07_loligodrequiem.zip, 纯数据)
             ├── emote.json
             ├── stand.dat
             ├── loop.wav
@@ -102,15 +127,16 @@ python tools/vmd_to_vian.py path/to/dance.vmd addons/<id>/assets/stand.dat
 需要 **MinGW-W64 GCC (x86_64 UCRT, C++20)** + **CMake 3.20+** + **Python 3.11+**：
 
 ```powershell
-# 1. 从 VI-Emotes v2.0.1 Release 按需提取江南 Style 的 4 个资源文件（HTTP Range，无需下载整包 594 MB）
-python tools/extract_gangnam.py
-
-# 2. 编译 vi_dance_core.dll 与离线测试
+# 1. 构建与离线测试，无需游戏或动作资源
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build --output-on-failure
+python tests/test_modpack_schema.py
 
-# 3. 打包为 Launcher VI mod-pack 制品与工坊目录草稿
+# 2. 单独打包核心。若同时打包 CNF 加载器，传入上方官方 v10.1.4 发布页的原始 ZIP
+python tools/pack_cnf.py --core-dll build/vi_dance_core.dll --out dist --ual-zip Ultimate-ASI-Loader-NoPDB_x64.zip
+
+# 3. 仅在本地已有授权资源时生成完整工坊草稿
 python tools/pack_modpack.py --core-dll build/vi_dance_core.dll --out dist
 python tools/verify_modpack.py --dist dist
 ```

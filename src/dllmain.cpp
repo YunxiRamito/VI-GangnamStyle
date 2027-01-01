@@ -90,7 +90,8 @@ DWORD WINAPI worker_thread_proc(LPVOID) {
                        "vi_dance_core: located game image base=0x%llX size=0x%zX pdb=%s",
                        static_cast<unsigned long long>(img.base),
                        img.size,
-                       img.pdb_name.empty() ? "<sig-fallback>" : img.pdb_name.c_str());
+                       img.manually_mapped ? "<mapped PE>" :
+                       (img.pdb_name.empty() ? "<sig-fallback>" : img.pdb_name.c_str()));
 
     vidance::DanceController controller;
     if (!controller.init(g_self_module, img.base)) {

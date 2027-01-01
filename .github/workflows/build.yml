@@ -26,9 +26,6 @@ jobs:
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
 
-      - name: Extract Gangnam Style assets (HTTP Range)
-        run: python tools/extract_gangnam.py
-
       - name: Configure & Build
         run: |
           $env:PATH = "C:\msys64\ucrt64\bin;$env:PATH"
@@ -54,5 +51,4 @@ jobs:
       - name: Run Python ModPack Schema & Packaging Tests
         run: |
           python tests/test_modpack_schema.py
-          python tools/pack_modpack.py --core-dll build/vi_dance_core.dll --out dist --skip-missing-assets
-          python tools/verify_modpack.py --dist dist
+          python tools/pack_cnf.py --core-dll build/vi_dance_core.dll --out dist

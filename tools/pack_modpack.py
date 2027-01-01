@@ -39,9 +39,15 @@ TARGET_REPOS: List[str] = [
     "Decbuan/Larp-D",
     "RedLightDOWN/VIvidia",
     "DKSus17/Suspect",
+    "recklessfish/cnf-v2",
+    "gimzzy/GimzzyLarp",
+    "kodachromez/nerr-kodachrome",
+    "MishuMocha/LarpSandwich",
+    "SavageCore/EngineHook",
 ]
 
 REQUIRED_LANGUAGES = ("zh-CN", "zh-TW", "en", "ja")
+DEFAULT_VERSION = "1.2.0"
 DETERMINISTIC_ZIP_TIME = (2026, 1, 1, 0, 0, 0)
 
 DEFAULT_CONFIG_INI = """\
@@ -123,26 +129,27 @@ def write_deterministic_zip(zip_path: Path, entries: List[Tuple[str, bytes]]) ->
 def discover_addons(addons_dir: Path, *, skip_missing_assets: bool = False) -> List[Path]:
     if not addons_dir.is_dir():
         raise FileNotFoundError(f"Addons directory not found: {addons_dir}")
-    dirs: List[Path] = []
+    # Mirror the runtime catalog's order. A zero or missing slot means automatic placement.
+    slots: Dict[int, Path] = {}
+    order: Dict[Path, int] = {}
     for p in addons_dir.iterdir():
-        if not (p.is_dir() and (p / "emote.json").is_file()):
+        emote_path = p / "emote.json"
+        if not (p.is_dir() and emote_path.is_file()):
             continue
+        emote = json.loads(emote_path.read_text(encoding="utf-8"))
         if skip_missing_assets:
-            emote = json.loads((p / "emote.json").read_text(encoding="utf-8"))
             stand = (emote.get("files") or {}).get("stand", "")
             if not stand or not (p / "assets" / stand).is_file():
                 continue
-        dirs.append(p)
-    # Keep canonical slot order: 01 gangnamstyle .. 06 loligodrequiem
-    order = {
-        "gangnamstyle": 0,
-        "californiagurls": 1,
-        "specialist": 2,
-        "drunkenbutterfly": 3,
-        "superidol105": 4,
-        "loligodrequiem": 5,
-    }
-    dirs.sort(key=lambda p: (order.get(p.name, 99), p.name.lower()))
+        slot = emote.get("default_slot", 0)
+        if type(slot) is not int or not 0 <= slot <= 8:
+            raise ValueError(f"{emote_path}: default_slot must be an integer from 0 to 8")
+        if slot:
+            if slot in slots:
+                raise ValueError(f"Duplicate default_slot {slot}: {slots[slot].name} and {p.name}")
+            slots[slot] = p
+        order[p] = slot or 99
+    dirs = sorted(order, key=lambda p: (order[p], p.name))
     if not dirs:
         raise RuntimeError(f"No valid addon directories with emote.json found in {addons_dir}")
     return dirs
@@ -241,7 +248,7 @@ def pack_modpack(
     core_dll: Path,
     out_dir: Path,
     addons_dir: Path,
-    version: str = "1.0.0",
+    version: str = DEFAULT_VERSION,
     base_url: str = "https://dl.ramirinko.top/workshop/mods/community.vi-gangnamstyle",
     skip_missing_assets: bool = False,
 ) -> Path:
@@ -289,13 +296,17 @@ def pack_modpack(
             "required": False,
             "group": "Dances",
             "requires": ["core"],
-            "minCoreVersion": "1.0.0",
+            # The new slot-2 label ships with this core menu.
+            "minCoreVersion": "1.1.0" if emote["id"] == "hardtraining" else "1.0.0",
             "packageUrl": f"{base_url}/{addon_ver}/{sha256_hex}.zip",
             "sizeBytes": size_bytes,
             "sha256": sha256_hex,
         }
         if preview_name:
-            comp["imageUrl"] = f"{base_url}/{addon_ver}/previews/{preview_name}"
+            # 1.0.1 changes slot metadata only. Reuse the original immutable previews.
+            moved = {"californiagurls", "specialist", "drunkenbutterfly", "superidol105", "loligodrequiem"}
+            image_ver = "1.0.0" if addon_ver == "1.0.1" and emote["id"] in moved else addon_ver
+            comp["imageUrl"] = f"{base_url}/{image_ver}/previews/{preview_name}"
         components.append(comp)
 
     draft = {
@@ -314,10 +325,10 @@ def pack_modpack(
             "ja": "いつでも江南Style",
         },
         "description": {
-            "zh-CN": "GTA VI模型舞蹈Add-on，支持8个自定义按键槽位（默认Ctrl+1-8），Ctrl+9可控制附近NPC共同起舞。",
-            "zh-TW": "GTA VI模型舞蹈Add-on，支援8個自訂按鍵槽位（預設Ctrl+1-8），Ctrl+9可控制附近NPC共同起舞。",
-            "en": "GTA VI model dance add-on with 8 customizable hotkey slots (default Ctrl+1–8); press Ctrl+9 to make nearby NPCs dance along.",
-            "ja": "GTA VI向けモデルダンスAdd-on。8つのカスタムホットキー枠（既定 Ctrl+1〜8）に対応し、Ctrl+9で付近のNPCと一緒に踊れます。",
+            "zh-CN": "GTA VI模型舞蹈Add-on，支持8个自定义按键槽位（默认Ctrl+1-8），Ctrl+9可控制附近NPC共同起舞。CNF v2 需另装「江南 Style · CNF v2 加载器」，其他仓库无需安装。",
+            "zh-TW": "GTA VI模型舞蹈Add-on，支援8個自訂按鍵槽位（預設Ctrl+1-8），Ctrl+9可控制附近NPC共同起舞。CNF v2 需另裝「江南 Style · CNF v2 載入器」，其他倉庫無需安裝。",
+            "en": "GTA VI model dance add-on with 8 customizable hotkey slots (default Ctrl+1–8); press Ctrl+9 to make nearby NPCs dance along. CNF v2 also needs the Gangnam Style CNF v2 Loader. Other ports do not need it.",
+            "ja": "GTA VI向けモデルダンスAdd-on。8つのカスタムホットキー枠（既定 Ctrl+1〜8）に対応し、Ctrl+9で付近のNPCと一緒に踊れます。CNF v2 のみ「江南スタイル・CNF v2 ローダー」も導入してください。",
         },
         "pack": {
             "schema": 1,
@@ -357,8 +368,8 @@ def main() -> int:
     )
     parser.add_argument(
         "--version",
-        default="1.0.1",
-        help="Mod-pack release version (default: 1.0.1)",
+        default=DEFAULT_VERSION,
+        help="Mod-pack release version (default: %(default)s)",
     )
     parser.add_argument(
         "--base-url",

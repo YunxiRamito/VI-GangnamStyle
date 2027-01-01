@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "californiagurls",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "IllFonic / JohnyL / YunxiRamito",
   "titles": {
     "zh-CN": "加州女孩（十三号星期五魔性舞）",
@@ -15,7 +15,7 @@
   "walk": false,
   "move_speed": 1.0,
   "forward_only": true,
-  "default_slot": 2,
+  "default_slot": 3,
   "files": {
     "stand": "stand.dat",
     "move": "",

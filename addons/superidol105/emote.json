@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "superidol105",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "岚FL / YunxiRamito",
   "titles": {
     "zh-CN": "热爱105°C的你（Super Idol）",
@@ -15,7 +15,7 @@
   "walk": false,
   "move_speed": 1.0,
   "forward_only": true,
-  "default_slot": 5,
+  "default_slot": 6,
   "files": {
     "stand": "stand.dat",
     "move": "",

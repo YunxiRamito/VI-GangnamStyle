@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "loligodrequiem",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Sika / YunxiRamito",
   "titles": {
     "zh-CN": "肃圣!! 萝莉神镇魂曲☆",
@@ -15,7 +15,7 @@
   "walk": false,
   "move_speed": 1.0,
   "forward_only": true,
-  "default_slot": 6,
+  "default_slot": 7,
   "files": {
     "stand": "stand.dat",
     "move": "",

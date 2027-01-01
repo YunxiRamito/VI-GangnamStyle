@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "drunkenbutterfly",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "兰若_Ruo / YunxiRamito",
   "titles": {
     "zh-CN": "酒醉的蝴蝶",
@@ -15,7 +15,7 @@
   "walk": false,
   "move_speed": 1.0,
   "forward_only": true,
-  "default_slot": 4,
+  "default_slot": 5,
   "files": {
     "stand": "stand.dat",
     "move": "",

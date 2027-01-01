@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "specialist",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Atlus / Seto / MrPolarBear / YunxiRamito",
   "titles": {
     "zh-CN": "Specialist（女神异闻录4 无尽版）",
@@ -15,7 +15,7 @@
   "walk": false,
   "move_speed": 1.0,
   "forward_only": true,
-  "default_slot": 3,
+  "default_slot": 4,
   "files": {
     "stand": "stand.dat",
     "move": "",

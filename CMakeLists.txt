@@ -89,8 +89,17 @@ if(MINGW)
 endif()
 add_test(NAME pose_core COMMAND test_pose_core
     "${CMAKE_SOURCE_DIR}/addons/gangnamstyle/assets"
+    "${CMAKE_SOURCE_DIR}/addons/hardtraining/assets"
     "${CMAKE_SOURCE_DIR}/addons/californiagurls/assets"
     "${CMAKE_SOURCE_DIR}/addons/specialist/assets"
     "${CMAKE_SOURCE_DIR}/addons/drunkenbutterfly/assets"
     "${CMAKE_SOURCE_DIR}/addons/superidol105/assets"
     "${CMAKE_SOURCE_DIR}/addons/loligodrequiem/assets")
+
+add_executable(test_game_locator tests/test_game_locator.cpp src/common/game_locator.cpp)
+target_include_directories(test_game_locator PRIVATE src)
+target_link_libraries(test_game_locator PRIVATE psapi)
+if(MINGW)
+    target_link_options(test_game_locator PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+add_test(NAME game_locator COMMAND test_game_locator)

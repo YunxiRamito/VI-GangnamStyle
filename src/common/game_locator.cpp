@@ -108,6 +108,75 @@ bool probe_pe_module(HMODULE mod, ModuleProbe& out) {
     return true;
 }
 
+// CNF 2.0 maps the title without registering a module with the Windows loader.
+// PE identity from VISE v1.2.6, profiles/1.0.2.1.json (game_scarlett_master).
+constexpr DWORD kTitleImageSize = 184995840;
+constexpr DWORD kTitleTimestamp = 0x6AF783D4;
+
+bool matches_mapped_image(const MEMORY_BASIC_INFORMATION& header) {
+    // Only examine the beginning of a readable region. Never consume a guard
+    // page, or assume that a valid header means the code has been mapped yet.
+    if (header.State != MEM_COMMIT || (header.Protect & PAGE_GUARD) ||
+        !(header.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY |
+                            PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) ||
+        header.RegionSize < sizeof(IMAGE_DOS_HEADER) + sizeof(IMAGE_NT_HEADERS64))
+        return false;
+
+    // Skip unrelated small allocations before faulting in any header data.
+    const auto base = reinterpret_cast<uintptr_t>(header.BaseAddress);
+    MEMORY_BASIC_INFORMATION last{};
+    if (VirtualQuery(reinterpret_cast<LPCVOID>(base + kTitleImageSize - 1), &last, sizeof(last)) != sizeof(last) ||
+        last.AllocationBase != header.AllocationBase)
+        return false;
+
+    IMAGE_DOS_HEADER dos{};
+    if (!safe_read(base, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE ||
+        dos.e_lfanew < static_cast<LONG>(sizeof(dos)) ||
+        static_cast<size_t>(dos.e_lfanew) > header.RegionSize - sizeof(IMAGE_NT_HEADERS64))
+        return false;
+    IMAGE_NT_HEADERS64 nt{};
+    if (!safe_read(base + dos.e_lfanew, nt) || nt.Signature != IMAGE_NT_SIGNATURE ||
+        nt.FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64 ||
+        nt.FileHeader.TimeDateStamp != kTitleTimestamp ||
+        nt.FileHeader.SizeOfOptionalHeader < sizeof(IMAGE_OPTIONAL_HEADER64) ||
+        nt.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC ||
+        nt.OptionalHeader.SizeOfImage != kTitleImageSize)
+        return false;
+
+    MEMORY_BASIC_INFORMATION code{};
+    const auto address = base + kEvalPoseRva;
+    if (VirtualQuery(reinterpret_cast<LPCVOID>(address), &code, sizeof(code)) != sizeof(code) ||
+        code.AllocationBase != header.AllocationBase || code.State != MEM_COMMIT ||
+        (code.Protect & PAGE_GUARD) ||
+        !(code.Protect & (PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) ||
+        address - reinterpret_cast<uintptr_t>(code.BaseAddress) + sizeof(kEvalPoseStart) > code.RegionSize)
+        return false;
+    return verify_signature(base, kEvalPoseRva, kEvalPoseStart, sizeof(kEvalPoseStart));
+}
+
+GameImageInfo find_mapped_image() {
+    // The startup worker polls at 250 ms. Limit the more expensive address
+    // space walk independently, including during CNF's initial audio setup.
+    static thread_local ULONGLONG next_scan = 0;
+    const ULONGLONG now = GetTickCount64();
+    if (now < next_scan)
+        return {};
+    next_scan = now + 1000;
+
+    uintptr_t cursor = 0;
+    MEMORY_BASIC_INFORMATION region{};
+    while (VirtualQuery(reinterpret_cast<LPCVOID>(cursor), &region, sizeof(region)) == sizeof(region)) {
+        const auto base = reinterpret_cast<uintptr_t>(region.BaseAddress);
+        if (matches_mapped_image(region))
+            return {base, kTitleImageSize, {}, true, true};
+        const auto next = base + region.RegionSize;
+        if (next <= cursor)
+            break;
+        cursor = next;
+    }
+    return {};
+}
+
 } // namespace
 
 bool verify_signature(uintptr_t base, uint64_t rva, const uint8_t* expected, size_t len) {
@@ -121,19 +190,19 @@ bool verify_signature(uintptr_t base, uint64_t rva, const uint8_t* expected, siz
 
 GameImageInfo locate_game_image() {
     GameImageInfo info{};
-    fault_guard_install();
+    // safe_read installs a guard on demand. The startup worker already owns its guard.
 
     HANDLE proc = GetCurrentProcess();
     DWORD needed = 0;
     std::vector<HMODULE> mods(256);
     if (!EnumProcessModules(proc, mods.data(), static_cast<DWORD>(mods.size() * sizeof(HMODULE)), &needed))
-        return info;
+        return find_mapped_image();
     if (needed > mods.size() * sizeof(HMODULE)) {
         mods.resize(needed / sizeof(HMODULE) + 16);
         if (!EnumProcessModules(proc, mods.data(), static_cast<DWORD>(mods.size() * sizeof(HMODULE)), &needed))
-            return info;
+            return find_mapped_image();
     }
-    const size_t mod_count = needed / sizeof(HMODULE);
+    const size_t mod_count = std::min<size_t>(needed / sizeof(HMODULE), mods.size());
 
     std::vector<ModuleProbe> candidates;
     candidates.reserve(8);
@@ -169,7 +238,7 @@ GameImageInfo locate_game_image() {
         }
     }
 
-    return info;
+    return find_mapped_image();
 }
 
 } // namespace vidance

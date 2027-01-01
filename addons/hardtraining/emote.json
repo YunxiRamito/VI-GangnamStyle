@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "hardtraining",
+  "version": "1.0.0",
+  "author": "YunxiRamito",
+  "titles": {
+    "zh-CN": "严苛的训练几乎要了我的命",
+    "zh-TW": "嚴苛的訓練幾乎要了我的命",
+    "en": "This Brutal Training Almost Killed Me",
+    "ja": "過酷なトレーニングで死ぬかと思った"
+  },
+  "intro_s": 0.0,
+  "loop_s": 134.2,
+  "loops": true,
+  "walk": false,
+  "move_speed": 1.0,
+  "forward_only": true,
+  "default_slot": 2,
+  "files": {
+    "stand": "stand.dat",
+    "move": "",
+    "loop_audio": "loop.wav",
+    "intro_audio": "",
+    "icon": "icon.png"
+  }
+}

@@ -119,3 +119,10 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 - **VISE** (`letilav0/VISE`, MIT License) — GTA VI 1.0.2.1 entity pool & native ABI documentation.
 - **ViceHook** (`0x000NULL/vicehook`, MIT License) — Port-agnostic PE CodeView PDB game image identification & native RVA tables.
+
+---
+
+## 9. 严苛的训练几乎要了我的命 (hardtraining)
+
+- **Motion**: Mark drill sequence reconstructed and timed for the dance pack from maintainer-provided training and instruction clips.
+- **Music**: 《幻昼 DJ》, a loop edit of the recording supplied by the maintainer. Distribution permission confirmed by the maintainer for this workshop release.

@@ -26,6 +26,15 @@ import verify_modpack  # noqa: E402
 import vmd_to_vian  # noqa: E402
 
 TMP_ROOT = REPO_ROOT / ".tmp_test_modpack"
+DEFAULT_ADDONS = (
+    "gangnamstyle",
+    "hardtraining",
+    "californiagurls",
+    "specialist",
+    "drunkenbutterfly",
+    "superidol105",
+    "loligodrequiem",
+)
 
 
 class TestModpackSchema(unittest.TestCase):
@@ -62,6 +71,8 @@ class TestModpackSchema(unittest.TestCase):
             self.assertTrue(emote["titles"][lang].strip())
 
         assets_dir = REPO_ROOT / "addons" / "gangnamstyle" / "assets"
+        if not assets_dir.is_dir():
+            return  # Source-only checkouts have no third-party media.
         files = emote["files"]
         extract_gangnam.validate_asset(files["stand"], (assets_dir / files["stand"]).read_bytes(), "vian")
         extract_gangnam.validate_asset(files["move"], (assets_dir / files["move"]).read_bytes(), "vian")
@@ -71,13 +82,60 @@ class TestModpackSchema(unittest.TestCase):
         extract_gangnam.validate_asset(files["icon"], (assets_dir / files["icon"]).read_bytes(), "png")
         self.assertTrue((assets_dir / "manifest.sha256.json").is_file())
 
+    def test_slot_order_and_menu(self) -> None:
+        root = REPO_ROOT / "addons"
+        addons = pack_modpack.discover_addons(root)
+        self.assertEqual([p.name for p in addons], list(DEFAULT_ADDONS))
+        for slot, addon in enumerate(addons, 1):
+            emote = json.loads((addon / "emote.json").read_text(encoding="utf-8"))
+            self.assertEqual(emote["id"], addon.name)
+            self.assertEqual(emote["default_slot"], slot, addon.name)
+
+        menu = json.loads((root / "core" / "community.vi-gangnamstyle.vi-menu.json").read_text(encoding="utf-8"))
+        fields = next(f["fields"] for f in menu["fields"] if f["key"] == "hotkeys")
+        keys = {f["key"]: f for f in fields}
+        training = json.loads((root / "hardtraining" / "emote.json").read_text(encoding="utf-8"))
+        for lang, menu_lang in (("zh-CN", "zh-CN"), ("zh-TW", "zh-Hant"), ("en", "en"), ("ja", "ja")):
+            self.assertIn(training["titles"][lang], keys["slot2_key"]["label"][menu_lang])
+        for i in range(1, 9):
+            field = keys[f"slot{i}_key"]
+            self.assertEqual(field["default"], f"Ctrl+{i}")
+            self.assertEqual(field["binding"]["key"], f"slot{i}_key")
+        self.assertEqual(keys["npc_toggle"]["default"], "Ctrl+9")
+
+    def test_slot_conflicts_and_unassigned_addons(self) -> None:
+        root = TMP_ROOT / "addons"
+        for name, slot in (("last", 0), ("auto", 0), ("two", 2), ("one", 1)):
+            folder = root / name
+            folder.mkdir(parents=True)
+            (folder / "emote.json").write_text(json.dumps({"default_slot": slot}), encoding="utf-8")
+        self.assertEqual([p.name for p in pack_modpack.discover_addons(root)],
+                         ["one", "two", "auto", "last"])
+        path = root / "auto" / "emote.json"
+        path.write_text('{"default_slot": 2}', encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Duplicate default_slot 2"):
+            pack_modpack.discover_addons(root)
+        for invalid in (-1, 9, True, 1.5, "2"):
+            path.write_text(json.dumps({"default_slot": invalid}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "default_slot must be"):
+                pack_modpack.discover_addons(root)
+
     def test_pack_and_verify_end_to_end(self) -> None:
+        # Exercise all seven component manifests offline, even in a source-only checkout.
+        root = TMP_ROOT / "addons"
+        for name in DEFAULT_ADDONS:
+            src = REPO_ROOT / "addons" / name / "emote.json"
+            assets = root / name / "assets"
+            assets.mkdir(parents=True)
+            shutil.copyfile(src, assets.parent / "emote.json")
+            for filename in json.loads(src.read_text(encoding="utf-8"))["files"].values():
+                if filename:
+                    (assets / filename).write_bytes(b"packaging fixture")
         draft_path = pack_modpack.pack_modpack(
             repo_root=REPO_ROOT,
             core_dll=self.dummy_dll,
             out_dir=self.dist_dir,
-            addons_dir=REPO_ROOT / "addons",
-            version="1.0.0",
+            addons_dir=root,
             skip_missing_assets=True,
         )
         self.assertTrue(draft_path.is_file())
@@ -85,18 +143,7 @@ class TestModpackSchema(unittest.TestCase):
         self.assertTrue((self.dist_dir / "01_gangnamstyle.zip").is_file())
         self.assertTrue((self.dist_dir / "previews" / "gangnamstyle.png").is_file())
 
-        optional_addons = (
-            "californiagurls",
-            "specialist",
-            "drunkenbutterfly",
-            "superidol105",
-            "loligodrequiem",
-        )
-        present_optional = [
-            name
-            for name in optional_addons
-            if (REPO_ROOT / "addons" / name / "assets" / "stand.dat").is_file()
-        ]
+        present_optional = DEFAULT_ADDONS[1:]
         for idx, name in enumerate(present_optional, start=2):
             self.assertTrue((self.dist_dir / f"{idx:02d}_{name}.zip").is_file())
             self.assertTrue((self.dist_dir / "previews" / f"{name}.png").is_file())
@@ -119,10 +166,19 @@ class TestModpackSchema(unittest.TestCase):
         self.assertEqual(draft["installLayout"], "mods-dir")
         self.assertIsNone(draft["package"])
         self.assertEqual(draft["minLauncherVersion"], "1.9.1.0")
-        expected_components = 2 + len(present_optional)
-        self.assertEqual(len(draft["pack"]["components"]), expected_components)
-        self.assertTrue(draft["pack"]["components"][0]["required"])
-        self.assertFalse(draft["pack"]["components"][1]["required"])
+        self.assertEqual(draft["version"], pack_modpack.DEFAULT_VERSION)
+        repos = draft["targetRepos"]
+        self.assertEqual(len(repos), len(set(repos)))
+        self.assertTrue({"recklessfish/cnf-v2", "gimzzy/GimzzyLarp", "kodachromez/nerr-kodachrome",
+                         "MishuMocha/LarpSandwich", "SavageCore/EngineHook"}.issubset(repos))
+        self.assertTrue(all("CNF v2" in text for text in draft["description"].values()))
+        components = draft["pack"]["components"]
+        self.assertEqual([c["id"] for c in components], ["core", "gangnamstyle", *present_optional])
+        self.assertTrue(components[0]["required"])
+        for comp in components[1:]:
+            self.assertFalse(comp["required"])
+            expected_core = "1.1.0" if comp["id"] == "hardtraining" else "1.0.0"
+            self.assertEqual(comp["minCoreVersion"], expected_core)
 
     def test_vmd_to_vian_synthetic_and_coordinate_signs(self) -> None:
         # Verify MMD LH -> VIAN v4 RH knee bend sign: negative qx bends shin backward (-Y_S)

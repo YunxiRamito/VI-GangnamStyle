@@ -248,10 +248,10 @@
           "key": "slot2_key",
           "type": "hotkey",
           "label": {
-            "zh-CN": "动作插槽 2（默认加州女孩）",
-            "zh-Hant": "動作插槽 2（預設加州女孩）",
-            "en": "Emote Slot 2 (California Gurls)",
-            "ja": "エモートスロット 2（カリフォルニア・ガールズ）"
+            "zh-CN": "动作插槽 2（默认严苛的训练几乎要了我的命）",
+            "zh-Hant": "動作插槽 2（預設嚴苛的訓練幾乎要了我的命）",
+            "en": "Emote Slot 2 (This Brutal Training Almost Killed Me)",
+            "ja": "エモートスロット 2（過酷なトレーニングで死ぬかと思った）"
           },
           "default": "Ctrl+2",
           "binding": {
@@ -265,10 +265,10 @@
           "key": "slot3_key",
           "type": "hotkey",
           "label": {
-            "zh-CN": "动作插槽 3（默认 Specialist）",
-            "zh-Hant": "動作插槽 3（預設 Specialist）",
-            "en": "Emote Slot 3 (Specialist)",
-            "ja": "エモートスロット 3（Specialist）"
+            "zh-CN": "动作插槽 3（默认加州女孩）",
+            "zh-Hant": "動作插槽 3（預設加州女孩）",
+            "en": "Emote Slot 3 (California Gurls)",
+            "ja": "エモートスロット 3（カリフォルニア・ガールズ）"
           },
           "default": "Ctrl+3",
           "binding": {
@@ -282,10 +282,10 @@
           "key": "slot4_key",
           "type": "hotkey",
           "label": {
-            "zh-CN": "动作插槽 4（默认酒醉的蝴蝶）",
-            "zh-Hant": "動作插槽 4（預設酒醉的蝴蝶）",
-            "en": "Emote Slot 4 (Drunken Butterfly)",
-            "ja": "エモートスロット 4（酔いしれた蝶）"
+            "zh-CN": "动作插槽 4（默认 Specialist）",
+            "zh-Hant": "動作插槽 4（預設 Specialist）",
+            "en": "Emote Slot 4 (Specialist)",
+            "ja": "エモートスロット 4（Specialist）"
           },
           "default": "Ctrl+4",
           "binding": {
@@ -299,10 +299,10 @@
           "key": "slot5_key",
           "type": "hotkey",
           "label": {
-            "zh-CN": "动作插槽 5（默认热爱105°C的你）",
-            "zh-Hant": "動作插槽 5（預設熱愛105°C的你）",
-            "en": "Emote Slot 5 (Super Idol 105°C)",
-            "ja": "エモートスロット 5（熱愛105℃の君へ）"
+            "zh-CN": "动作插槽 5（默认酒醉的蝴蝶）",
+            "zh-Hant": "動作插槽 5（預設酒醉的蝴蝶）",
+            "en": "Emote Slot 5 (Drunken Butterfly)",
+            "ja": "エモートスロット 5（酔いしれた蝶）"
           },
           "default": "Ctrl+5",
           "binding": {
@@ -316,10 +316,10 @@
           "key": "slot6_key",
           "type": "hotkey",
           "label": {
-            "zh-CN": "动作插槽 6（默认萝莉神镇魂曲）",
-            "zh-Hant": "動作插槽 6（預設蘿莉神鎮魂曲）",
-            "en": "Emote Slot 6 (Loli God Requiem)",
-            "ja": "エモートスロット 6（ロリ神レクイエム）"
+            "zh-CN": "动作插槽 6（默认热爱105°C的你）",
+            "zh-Hant": "動作插槽 6（預設熱愛105°C的你）",
+            "en": "Emote Slot 6 (Super Idol 105°C)",
+            "ja": "エモートスロット 6（熱愛105℃の君へ）"
           },
           "default": "Ctrl+6",
           "binding": {
@@ -333,10 +333,10 @@
           "key": "slot7_key",
           "type": "hotkey",
           "label": {
-            "zh-CN": "动作插槽 7",
-            "zh-Hant": "動作插槽 7",
-            "en": "Emote Slot 7",
-            "ja": "エモートスロット 7"
+            "zh-CN": "动作插槽 7（默认萝莉神镇魂曲）",
+            "zh-Hant": "動作插槽 7（預設蘿莉神鎮魂曲）",
+            "en": "Emote Slot 7 (Loli God Requiem)",
+            "ja": "エモートスロット 7（ロリ神レクイエム）"
           },
           "default": "Ctrl+7",
           "binding": {
